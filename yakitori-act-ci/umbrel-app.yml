@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: developer
 name: Act-CI
-version: "0.1.4"
+version: "0.1.5"
 tagline: Self-hosted GitHub Actions CI powered by nektos/act
 description: >-
   ⚠️ Security & host-access disclosure: Act-CI runs a privileged
@@ -35,8 +35,10 @@ description: >-
   - Connect MCP clients to `/mcp` or call `/api/v1/*` with your bearer token,
   and audit every read and write on the append-only Activity page.
 releaseNotes: >-
-  A light, Omakase-styled app icon, and a light, dark or auto theme switch in
-  the sidebar (also available from the command palette).
+  Comfortable reading widths on wide and ultrawide screens: pages center inside
+  a capped column, repository and token forms keep balanced proportions instead
+  of stretching edge to edge, and the workflow secrets placeholder formats
+  cleanly across lines.
 developer: Yakitori
 website: https://github.com/Oni-giri/act-ci
 dependencies: []
@@ -47,6 +49,6 @@ gallery: []
 path: ""
 defaultUsername: ""
 defaultPassword: ""
-icon: https://raw.githubusercontent.com/Oni-giri/act-ci/v0.1.4/assets/icon.svg
+icon: https://raw.githubusercontent.com/Oni-giri/act-ci/v0.1.5/assets/icon.svg
 submitter: Yakitori
 submission: https://github.com/Oni-giri/yakitoris-app-store
