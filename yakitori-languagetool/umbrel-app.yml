@@ -1,0 +1,84 @@
+manifestVersion: 2.0
+id: yakitori-languagetool
+storage:
+  dataRoot: data
+category: files
+name: LanguageTool
+version: "6.6"
+tagline: Private grammar, style and spell checker for your browser and editors
+icon: https://github.com/languagetool-org.png?size=512
+description: >-
+  LanguageTool is an open-source grammar, style and spell checker for more
+  than 25 languages, including English, French, German, Spanish and Dutch.
+  This app runs your own LanguageTool server, so the text you check never
+  leaves your Umbrel, and there is no character limit like on the free cloud
+  version.
+
+
+  This package runs the LanguageTool HTTP server with a small web page in
+  front of it. The page lets you check text in the browser and shows the
+  private URL to give to the browser extension and your editors.
+
+
+  🛠️ SET-UP INSTRUCTIONS
+
+
+  Open the app and copy the connection URL. In the LanguageTool browser
+  extension, go to Settings → Advanced settings → LanguageTool server → Other
+  server, and paste it. LibreOffice, Obsidian and VS Code (LTeX+) have a
+  similar custom-server setting; the page explains each one. Use `http://`:
+  most clients do not trust Umbrel's local certificate. Away from home, swap
+  the host for your device's Tailscale IP or name.
+
+
+  For much better detection of commonly confused words (their/there,
+  ces/ses), set `download_ngrams_for_langs` to e.g. `en,fr` in this app's
+  settings. The data downloads on the next start and needs a lot of disk:
+  about 8 GB for English (more while unpacking) and a few GB for French or
+  German. You can also raise `Java_Xmx` if you check long texts.
+
+
+  ⚠️ GOOD TO KNOW
+
+
+  umbrelOS 2.0 or newer is required. Premium languagetool.org features
+  (AI rephrasing and extra style rules) are cloud-only and not part of the
+  self-hosted server. LanguageTool's server has no accounts or API keys, so
+  the editor URL contains a secret path token: only `/lt/<token>/v2/` bypasses
+  Umbrel's login, and anyone who has that URL and can reach your Umbrel can
+  use the checker. The checker container itself also answers other apps on
+  your Umbrel without a password; it stores no text. Keep this app on your
+  local network or tailnet.
+releaseNotes: >-
+  Initial Umbrel package of LanguageTool 6.6 (amd64 and arm64), with a
+  built-in checker page, a token-protected URL for the browser extension and
+  editors, and optional n-gram downloads.
+developer: LanguageTool
+website: https://languagetool.org
+dependencies: []
+repo: https://github.com/languagetool-org/languagetool
+support: https://github.com/languagetool-org/languagetool/issues
+port: 8781
+requiresHttps: false
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+environment:
+  - name: download_ngrams_for_langs
+    default: "none"
+    services:
+      - server
+    note: >-
+      Languages whose n-gram data to download on start, comma-separated (e.g.
+      en,fr), or none. Large: about 8 GB for English. Improves detection of
+      commonly confused words.
+  - name: Java_Xmx
+    default: "1536m"
+    services:
+      - server
+    note: >-
+      Maximum Java heap for LanguageTool, e.g. 1536m or 3g. Raise it if long
+      texts fail or you enable several languages.
+submitter: Yakitori
+submission: https://github.com/Oni-giri/yakitoris-app-store

@@ -1,0 +1,273 @@
+# LanguageTool 6.6 (HTTP server + nginx front page), adapted for umbrelOS 2.0+:
+#   1. Upstream ships only an HTTP API with no browser UI (GET / is an error).
+#      A small nginx service ("web") fronts it and serves a one-page checker
+#      plus the editor/extension connection URL. nginx config and the page are
+#      inlined below (package files would be frozen at first install).
+#   2. Auth. Everything stays behind Umbrel's login except "/lt,/lt/*".
+#      Whitelist audit:
+#        - Who calls it: the LanguageTool browser extension, LibreOffice,
+#          Obsidian, VS Code (LTeX+) and other editors with a "custom server"
+#          setting. None of them can do Umbrel's login.
+#        - What authenticates it: LanguageTool has no API keys, so nginx only
+#          proxies /lt/<token>/v2/* where <token> is a per-device 128-bit secret
+#          derived in exports.sh. Every other /lt path returns 404. Access logs
+#          are off for that location so the token never lands in logs.
+#        - What else lives under it: only LanguageTool's /v2 API (check,
+#          languages, words). It is stateless: no accounts, no sign-up, no
+#          stored text. /v2/words needs a languagetool.org premium account and
+#          just errors on a self-hosted server.
+#      The token and the in-page checker (/config.json, /v2/*) are only served
+#      behind Umbrel's login.
+#   3. The LanguageTool container listens on 8010 on Umbrel's shared Docker
+#      network without auth (upstream has none). Other apps' containers could
+#      send it text to check; it stores nothing. Disclosed in the description.
+#   4. Optional n-gram data (big confusion-pair models) persists under
+#      APP_DATA_DIR/data/ngrams. Download is opt-in through the
+#      download_ngrams_for_langs setting (image feature; ~8 GB for English).
+#      MAP_UID/MAP_GID remap the image's languagetool user to 1000 so it can
+#      write Umbrel's data directory.
+#   5. Siblings are addressed by Umbrel container names; nginx resolves the
+#      upstream at request time (resolver 127.0.0.11), so "web" starts even
+#      while LanguageTool is still loading or downloading n-grams.
+#   6. JVM heap is configurable (Java_Xmx). Images pinned to release tags and
+#      multi-arch (amd64 + arm64) index digests.
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: yakitori-languagetool_web_1
+      APP_PORT: 8080
+      # Exact path plus /* : /x/* does not match /x itself. See audit above.
+      PROXY_AUTH_WHITELIST: "/lt,/lt/*"
+
+  web:
+    image: nginx:1.28.0-alpine@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    restart: on-failure
+    stop_grace_period: 10s
+    depends_on:
+      server:
+        condition: service_started
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        mkdir -p /etc/nginx/templates
+        printf '%s' "$$UMBREL_NGINX_TEMPLATE" > /etc/nginx/templates/default.conf.template
+        printf '%s' "$$UMBREL_INDEX_HTML" > /usr/share/nginx/html/index.html
+        exec /docker-entrypoint.sh nginx -g 'daemon off;'
+    environment:
+      LT_TOKEN: ${APP_LANGUAGETOOL_TOKEN}
+      # The image's envsubst step must only touch ${LT_TOKEN}, never nginx vars.
+      NGINX_ENVSUBST_FILTER: "^LT_"
+      UMBREL_NGINX_TEMPLATE: |
+        server {
+            listen 8080;
+            resolver 127.0.0.11 valid=30s ipv6=off;
+            set $$lt yakitori-languagetool_server_1:8010;
+
+            root /usr/share/nginx/html;
+            client_max_body_size 10m;
+            proxy_read_timeout 300s;
+            proxy_set_header Host $$http_host;
+            proxy_set_header X-Forwarded-Proto $$http_x_forwarded_proto;
+
+            location = /healthz {
+                access_log off;
+                default_type text/plain;
+                return 200 "ok\n";
+            }
+
+            # Behind Umbrel login: the page reads the token to show the URL.
+            location = /config.json {
+                default_type application/json;
+                add_header Cache-Control "no-store" always;
+                return 200 '{"token":"$${LT_TOKEN}"}';
+            }
+
+            # Behind Umbrel login: the in-page checker.
+            location /v2/ {
+                proxy_pass http://$$lt;
+            }
+
+            # Whitelisted: editors and the browser extension, token-guarded.
+            location /lt/$${LT_TOKEN}/v2/ {
+                access_log off;
+                rewrite ^/lt/$${LT_TOKEN}(/v2/.*)$$ $$1 break;
+                proxy_pass http://$$lt;
+            }
+
+            # Anything else under the whitelisted prefix.
+            location /lt {
+                access_log off;
+                return 404;
+            }
+
+            location / {
+                add_header Cache-Control "no-cache" always;
+                try_files $$uri /index.html;
+            }
+        }
+      UMBREL_INDEX_HTML: |
+        <!doctype html>
+        <html lang="en">
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>LanguageTool</title>
+        <style>
+          :root { color-scheme: light dark; --bg:#f7f7f5; --fg:#1c1c1a; --muted:#6b6b66; --card:#fff; --line:#e3e3de; --accent:#2f6fde; --err:#d64545; --style:#c98a12; }
+          @media (prefers-color-scheme: dark) { :root { --bg:#141413; --fg:#ececea; --muted:#9a9a94; --card:#1e1e1c; --line:#2f2f2c; --accent:#6f9cff; } }
+          * { box-sizing: border-box; }
+          body { margin:0; font:15px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--fg); }
+          main { max-width:860px; margin:0 auto; padding:32px 20px 64px; }
+          h1 { font-size:22px; margin:0 0 4px; } h2 { font-size:15px; margin:0 0 10px; }
+          p.sub { color:var(--muted); margin:0 0 24px; }
+          .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:18px; }
+          textarea { width:100%; min-height:200px; resize:vertical; font:inherit; color:inherit; background:transparent; border:1px solid var(--line); border-radius:8px; padding:12px; }
+          .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+          select, button, input { font:inherit; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:7px 12px; }
+          button.primary { background:var(--accent); border-color:var(--accent); color:#fff; cursor:pointer; }
+          button { cursor:pointer; }
+          code, input.url { font:13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+          input.url { flex:1; min-width:260px; }
+          .status { color:var(--muted); font-size:13px; }
+          ul.matches { list-style:none; padding:0; margin:12px 0 0; }
+          ul.matches li { border-left:3px solid var(--err); padding:6px 10px; margin-bottom:8px; background:color-mix(in srgb, var(--err) 6%, transparent); border-radius:0 6px 6px 0; }
+          ul.matches li.style { border-color:var(--style); background:color-mix(in srgb, var(--style) 8%, transparent); }
+          .ctx { color:var(--muted); font-size:13px; } .ctx b { color:var(--fg); text-decoration:underline wavy var(--err); }
+          .fix { margin:4px 6px 0 0; padding:2px 8px; font-size:13px; }
+          ol { padding-left:20px; margin:6px 0 0; } li { margin-bottom:4px; }
+        </style>
+        </head>
+        <body>
+        <main>
+          <h1>LanguageTool</h1>
+          <p class="sub">Your private grammar, style and spell checker. Text you check here never leaves your Umbrel.</p>
+
+          <section class="card">
+            <h2>Check text</h2>
+            <textarea id="text" placeholder="Paste or type text here…"></textarea>
+            <div class="row">
+              <select id="lang">
+                <option value="auto">Auto-detect language</option>
+                <option value="en-US">English (US)</option>
+                <option value="en-GB">English (GB)</option>
+                <option value="fr">Français</option>
+                <option value="de-DE">Deutsch</option>
+                <option value="es">Español</option>
+                <option value="it">Italiano</option>
+                <option value="pt-PT">Português</option>
+                <option value="nl">Nederlands</option>
+              </select>
+              <button class="primary" id="check">Check</button>
+              <span class="status" id="status"></span>
+            </div>
+            <ul class="matches" id="matches"></ul>
+          </section>
+
+          <section class="card">
+            <h2>Use it in your browser and editors</h2>
+            <div class="row">
+              <input class="url" id="url" readonly value="Loading…">
+              <button id="copy">Copy</button>
+            </div>
+            <p class="status">Anyone who has this URL and can reach your Umbrel can use the checker, so treat it like a password.</p>
+            <ol>
+              <li><b>Browser extension</b> (Chrome, Firefox, Edge): Settings → Advanced settings → LanguageTool server → <i>Other server</i>, then paste the URL.</li>
+              <li><b>VS Code</b> (LTeX+): set <code>ltex.languageToolHttpServerUri</code> to the URL without the trailing <code>/v2</code>.</li>
+              <li><b>LibreOffice</b>: Tools → Options → Language Settings → LanguageTool Server → <i>Use remote server</i>, then paste the URL.</li>
+              <li><b>Obsidian</b> (LanguageTool plugin): use the URL without the trailing <code>/v2</code> as the custom server.</li>
+            </ol>
+            <p class="status">Plain <code>http://</code> is used because most clients don't trust Umbrel's local certificate. Over Tailscale, traffic is encrypted anyway; use your device's Tailscale IP or name in place of the host when you're away from home.</p>
+          </section>
+        </main>
+        <script>
+        (function () {
+          var el = function (id) { return document.getElementById(id); };
+          var host = location.hostname + (location.port ? ":" + location.port : "");
+          fetch("/config.json", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (c) {
+            el("url").value = "http://" + host + "/lt/" + c.token + "/v2";
+          }).catch(function () { el("url").value = "Could not load the connection URL"; });
+
+          el("copy").onclick = function () {
+            var u = el("url"); u.select();
+            if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(u.value); }
+            else { document.execCommand("copy"); }
+            el("copy").textContent = "Copied"; setTimeout(function () { el("copy").textContent = "Copy"; }, 1500);
+          };
+
+          function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+
+          function render(text, data) {
+            var list = el("matches"); list.innerHTML = "";
+            var m = data.matches || [];
+            var det = data.language && data.language.detectedLanguage ? " · " + data.language.detectedLanguage.name : "";
+            el("status").textContent = (m.length ? m.length + " issue" + (m.length > 1 ? "s" : "") : "No issues found") + det;
+            m.forEach(function (x) {
+              var li = document.createElement("li");
+              var t = x.rule && x.rule.issueType;
+              if (t === "style" || t === "typographical" || t === "whitespace") { li.className = "style"; }
+              var ctx = x.context;
+              var before = ctx.text.slice(0, ctx.offset), bad = ctx.text.slice(ctx.offset, ctx.offset + ctx.length), after = ctx.text.slice(ctx.offset + ctx.length);
+              li.innerHTML = "<div>" + esc(x.message) + "</div><div class='ctx'>" + esc(before) + "<b>" + esc(bad) + "</b>" + esc(after) + "</div>";
+              (x.replacements || []).slice(0, 5).forEach(function (r) {
+                var b = document.createElement("button"); b.className = "fix"; b.textContent = r.value || "(remove)";
+                b.onclick = function () {
+                  var ta = el("text"), v = ta.value;
+                  if (v.slice(x.offset, x.offset + x.length) !== bad) { return check(); }
+                  ta.value = v.slice(0, x.offset) + r.value + v.slice(x.offset + x.length);
+                  check();
+                };
+                li.appendChild(b);
+              });
+              list.appendChild(li);
+            });
+          }
+
+          function check() {
+            var text = el("text").value;
+            if (!text.trim()) { el("status").textContent = "Nothing to check"; el("matches").innerHTML = ""; return; }
+            el("status").textContent = "Checking…";
+            var body = new URLSearchParams({ text: text, language: el("lang").value });
+            fetch("/v2/check", { method: "POST", body: body }).then(function (r) {
+              if (!r.ok) { throw new Error(r.status === 502 ? "LanguageTool is still starting, try again in a minute" : "Error " + r.status); }
+              return r.json();
+            }).then(function (d) { render(text, d); }).catch(function (e) { el("status").textContent = e.message; });
+          }
+          el("check").onclick = check;
+          el("text").addEventListener("keydown", function (e) { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { check(); } });
+        })();
+        </script>
+        </body>
+        </html>
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  server:
+    image: erikvl87/languagetool:6.6@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    restart: on-failure
+    stop_grace_period: 20s
+    environment:
+      Java_Xms: "256m"
+      # Overridable from the app's settings (manifest environment entry).
+      Java_Xmx: "1536m"
+      # Remap the image's languagetool user so it can write data/ngrams.
+      MAP_UID: "1000"
+      MAP_GID: "1000"
+      langtool_languageModel: /ngrams
+      # Comma-separated languages (e.g. en,fr) or "none". Downloads on start
+      # into /ngrams when missing; overridable from the app's settings.
+      download_ngrams_for_langs: "none"
+    volumes:
+      - ${APP_DATA_DIR}/data/ngrams:/ngrams
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8010/v2/languages || curl -fsS -o /dev/null http://127.0.0.1:8010/v2/languages"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
