@@ -8,7 +8,7 @@ services:
       PROXY_AUTH_WHITELIST: "/mcp,/mcp/*,/.well-known/*,/api/auth/*"
 
   web:
-    image: ghcr.io/oni-giri/doop-umbrel:0.16.0@sha256:cddec9c701e2ac29ddffc522e156bae77f2944f85cb3dd66fae24939b7ae5567
+    image: ghcr.io/oni-giri/doop-umbrel:0.16.0@sha256:a55dfc034b820a1425296a2f0c925e208e554c814225068d30a14d7684f7d19e
     restart: on-failure
     init: true
     stop_grace_period: 30s
