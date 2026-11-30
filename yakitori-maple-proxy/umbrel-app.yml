@@ -1,0 +1,76 @@
+manifestVersion: 2.0
+id: yakitori-maple-proxy
+storage:
+  dataRoot: data
+category: ai
+name: Maple Proxy
+version: "0.5.1"
+tagline: Use Maple's private AI models from any OpenAI-compatible agent or app
+icon: https://raw.githubusercontent.com/MaplePrivacyLabs/Maple/58bca75907877313b0db0ed969514b1a61ccab13/apps/maple-research/frontend/public/maple-app-icon-vector.svg
+description: >-
+  Maple is private AI from Maple Privacy Labs: prompts are encrypted end to end
+  and processed inside attested secure enclaves (TEEs), so Maple cannot read
+  them. Maple Proxy is Maple's official bridge that turns your Maple API key
+  into a standard OpenAI-compatible endpoint (/v1/models, /v1/chat/completions
+  with streaming, /v1/embeddings), so agents such as Hermes, coding tools,
+  LangChain or any OpenAI SDK can use Maple's models.
+
+
+  This package runs Maple Proxy behind a small page that shows the endpoint,
+  checks your key and lists the models you can use. Your Maple key stays on
+  the Umbrel; agents get a separate access token.
+
+
+  🛠️ SET-UP INSTRUCTIONS
+
+
+  1. In your Maple account (a paid plan with funded API credits), create an API
+  key.
+
+  2. Open this app's settings in umbrelOS and paste it into `MAPLE_API_KEY`.
+  The app restarts.
+
+  3. Open the app. It shows the base URL, `http://<device>.local:8768/v1`, and
+  the access token to use as your client's API key (umbrelOS also shows it as
+  this app's password).
+
+  4. Pick a model id from the list, for example `gpt-oss-120b`.
+
+
+  Apps on this Umbrel can use `http://yakitori-maple-proxy_web_1:8080/v1` with
+  the same token. Without a saved key, clients can send their own Maple key
+  as the API key instead.
+
+
+  ⚠️ GOOD TO KNOW
+
+
+  umbrelOS 2.0 or newer is required. Only the four `/v1` API routes bypass Umbrel's login, so
+  agents can call it; with a saved key every request must carry the access
+  token, otherwise each request must carry a Maple key. Requests are billed to
+  your Maple API credits. Cloud services can't reach a `.local` or LAN
+  address; use your tailnet or another tunnel for remote agents.
+releaseNotes: >-
+  Initial Umbrel package of Maple Proxy 0.5.1 (from Maple v3.4.10, amd64 and
+  arm64), with a status page, the Maple API key in the app's settings, and an
+  access token for agents.
+developer: Maple Privacy Labs
+website: https://maple.ai
+dependencies: []
+repo: https://github.com/MaplePrivacyLabs/Maple/tree/master/proxy
+support: https://github.com/MaplePrivacyLabs/Maple/issues
+port: 8768
+gallery: []
+path: ""
+defaultUsername: ""
+deterministicPassword: true
+environment:
+  - name: MAPLE_API_KEY
+    services:
+      - web
+    note: >-
+      Your Maple API key, from your Maple account's API settings. Saved on this
+      Umbrel and never sent to clients. Leave empty to make every client send
+      its own Maple key.
+submitter: Yakitori
+submission: https://github.com/Oni-giri/yakitoris-app-store

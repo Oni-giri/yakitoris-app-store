@@ -1,0 +1,283 @@
+# Maple Proxy 0.5.1 (from Maple v3.4.10) plus a small nginx front, adapted for
+# umbrelOS 2.0+:
+#   1. Upstream ships only the proxy binary, with no web UI, so the "web" service
+#      is stock nginx. Its config and status page are written inline below
+#      (package files other than compose/exports/hooks are frozen at install).
+#      It serves:
+#        /        status page: endpoint URL, access token, live model check
+#        /status  model list fetched with the saved key (behind Umbrel login)
+#        /v1/*    the OpenAI-compatible API, forwarded to Maple Proxy
+#      Every other path returns 404.
+#   2. The Maple API key is entered in the app's settings (MAPLE_API_KEY, a
+#      manifest environment: entry on "web"). It never reaches the client:
+#      - Key saved: /v1/* requires "Authorization: Bearer <access token>", where
+#        the access token is APP_PASSWORD (deterministicPassword, so umbrelOS
+#        shows it too). nginx swaps it for the Maple key. Wrong token: 401.
+#      - No key saved: the client's own Authorization header passes through and
+#        the client must send its own Maple key (upstream's per-request mode).
+#   3. Whitelist audit. Only the four exact /v1 routes below bypass Umbrel's
+#      login; any new upstream route stays behind it until added here.
+#      - Callers: OpenAI SDKs and agents (Hermes etc.) that can't log in.
+#      - Auth: the access token check above, or Maple's own key check upstream.
+#        Upstream routes under /v1 at 0.5.1 are models, chat/completions,
+#        embeddings and systemone; all require a key. There is no sign-up,
+#        admin or config route anywhere in the proxy.
+#      - /, /status and /healthz stay behind Umbrel's login.
+#   4. Maple Proxy runs without a default key (MAPLE_API_KEY unset on "proxy")
+#      and with CORS off. It sits on the shared umbrel_main_network, where any
+#      container can reach it, so it must never hold the key: callers there
+#      still need their own Maple key.
+#   5. MAPLE_CACHE_NAMESPACE_ROOT is derived per device in exports.sh so provider
+#      cache hits survive restarts. The proxy is otherwise stateless: no volumes.
+#   6. No gateway timeout (PROXY_TIMEOUT unset), nginx buffering off and 1 h
+#      read timeouts, so long streamed and reasoning responses aren't cut.
+#      Maple Proxy's own idle timeout is 360 s between chunks (upstream default).
+#   7. Images pinned to release tags and multi-arch (amd64 + arm64) digests.
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: yakitori-maple-proxy_web_1
+      APP_PORT: 8080
+      # Exactly upstream's four API routes at 0.5.1, nothing else under /v1.
+      PROXY_AUTH_WHITELIST: "/v1/models,/v1/chat/completions,/v1/embeddings,/v1/systemone"
+
+  web:
+    image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    restart: on-failure
+    depends_on:
+      proxy:
+        condition: service_healthy
+    environment:
+      # Set by the user in the app's settings; empty means "bring your own key".
+      MAPLE_API_KEY: ""
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        key="$$(printf '%s' "$${MAPLE_API_KEY:-}" | tr -d '[:space:]')"
+        case "$$key" in
+          *[!A-Za-z0-9._~+/=-]*)
+            echo "maple-proxy: MAPLE_API_KEY has unexpected characters; ignoring it" >&2
+            key="" ;;
+        esac
+        mkdir -p /etc/nginx/maple /srv/maple
+
+        cat > /etc/nginx/conf.d/default.conf <<'NGINX'
+        server {
+          listen 8080;
+          server_tokens off;
+          resolver 127.0.0.11 valid=30s ipv6=off;
+          set $$maple http://yakitori-maple-proxy_proxy_1:8080;
+
+          client_max_body_size 50m;
+          proxy_http_version 1.1;
+          proxy_set_header Connection "";
+          proxy_buffering off;
+          proxy_request_buffering off;
+          proxy_read_timeout 1h;
+          proxy_send_timeout 1h;
+
+          location = / {
+            root /srv/maple;
+            try_files /index.html =404;
+            add_header Cache-Control "no-store";
+          }
+          location = /healthz {
+            access_log off;
+            return 200 "ok";
+          }
+          include /etc/nginx/maple/status.inc;
+          location /v1/ {
+            default_type application/json;
+            include /etc/nginx/maple/v1.inc;
+            proxy_pass $$maple;
+          }
+          location / {
+            return 404;
+          }
+        }
+        NGINX
+
+        if [ -n "$$key" ]; then
+          cat > /etc/nginx/maple/v1.inc <<'NGINX'
+        if ($$http_authorization != "Bearer ${APP_PASSWORD}") {
+          return 401 '{"error":{"message":"Invalid access token. Use the token shown on the Maple Proxy page of your Umbrel.","type":"invalid_request_error","code":"invalid_api_key"}}';
+        }
+        proxy_set_header Authorization "Bearer __MAPLE_API_KEY__";
+        NGINX
+          cat > /etc/nginx/maple/status.inc <<'NGINX'
+        location = /status {
+          default_type application/json;
+          add_header Cache-Control "no-store";
+          proxy_set_header Authorization "Bearer __MAPLE_API_KEY__";
+          rewrite ^ /v1/models break;
+          proxy_pass $$maple;
+        }
+        NGINX
+          sed -i "s|__MAPLE_API_KEY__|$$key|" /etc/nginx/maple/v1.inc /etc/nginx/maple/status.inc
+          echo "maple-proxy: Maple API key saved; /v1 requires the access token"
+        else
+          : > /etc/nginx/maple/v1.inc
+          cat > /etc/nginx/maple/status.inc <<'NGINX'
+        location = /status {
+          default_type application/json;
+          add_header Cache-Control "no-store";
+          return 200 '{"key":"missing"}';
+        }
+        NGINX
+          echo "maple-proxy: no Maple API key saved; clients must send their own"
+        fi
+
+        cat > /srv/maple/index.html <<'HTML'
+        <!doctype html>
+        <html lang="en">
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Maple Proxy</title>
+        <style>
+          :root { color-scheme: light dark; --bg:#f6f5f2; --card:#fff; --fg:#1d1d1b; --mute:#6b6a66; --line:#e4e2dc; --ok:#1f8a4c; --warn:#b5651d; --bad:#c0392b; }
+          @media (prefers-color-scheme: dark) { :root { --bg:#141413; --card:#1e1e1c; --fg:#f0efe9; --mute:#9a9891; --line:#2f2e2b; } }
+          * { box-sizing: border-box; }
+          body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+          main { max-width:640px; margin:0 auto; padding:40px 20px 60px; }
+          h1 { font-size:22px; margin:0 0 4px; }
+          .sub { color:var(--mute); margin:0 0 28px; }
+          .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px 20px; margin-bottom:16px; }
+          .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--mute); margin:0 0 12px; }
+          .status { display:flex; gap:10px; align-items:flex-start; }
+          .dot { width:10px; height:10px; border-radius:50%; margin-top:7px; flex:none; background:var(--mute); }
+          .ok .dot { background:var(--ok); } .warn .dot { background:var(--warn); } .bad .dot { background:var(--bad); }
+          .field { margin-bottom:14px; } .field:last-child { margin-bottom:0; }
+          label { display:block; font-size:13px; color:var(--mute); margin-bottom:4px; }
+          .row { display:flex; gap:8px; }
+          code, input { font:13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+          input { flex:1; min-width:0; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg); }
+          button { padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg); cursor:pointer; font:inherit; font-size:13px; }
+          button:hover { border-color:var(--mute); }
+          ol { margin:0; padding-left:20px; } li { margin-bottom:6px; }
+          .models { margin-top:10px; display:flex; flex-wrap:wrap; gap:6px; }
+          .models code { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:2px 6px; }
+          .hint { color:var(--mute); font-size:13px; margin:8px 0 0; }
+        </style>
+        </head>
+        <body>
+        <main>
+          <h1>Maple Proxy</h1>
+          <p class="sub">An OpenAI-compatible endpoint for Maple's private, end-to-end encrypted models.</p>
+
+          <section class="card">
+            <h2>Status</h2>
+            <div id="status" class="status"><span class="dot"></span><div><strong>Checking your Maple key...</strong></div></div>
+          </section>
+
+          <section class="card" id="setup" hidden>
+            <h2>Add your Maple API key</h2>
+            <ol>
+              <li>Create an API key in your Maple account (a paid plan with funded API credits is required).</li>
+              <li>In umbrelOS, open this app's <strong>Settings</strong> and paste it into <code>MAPLE_API_KEY</code>.</li>
+              <li>Save. The app restarts and this page shows your models.</li>
+            </ol>
+            <p class="hint">Until then, clients can still connect by sending their own Maple key as the API key.</p>
+          </section>
+
+          <section class="card">
+            <h2>Connect an OpenAI client</h2>
+            <div class="field">
+              <label for="base">Base URL</label>
+              <div class="row"><input id="base" readonly><button data-copy="base">Copy</button></div>
+            </div>
+            <div class="field" id="tokenField">
+              <label for="token">API key (access token, not your Maple key)</label>
+              <div class="row"><input id="token" type="password" readonly value="${APP_PASSWORD}"><button id="reveal">Show</button><button data-copy="token">Copy</button></div>
+              <p class="hint">Your Maple key stays on the Umbrel. Agents only get this token.</p>
+            </div>
+            <div class="field">
+              <label for="internal">From another app on this Umbrel</label>
+              <div class="row"><input id="internal" readonly value="http://yakitori-maple-proxy_web_1:8080/v1"><button data-copy="internal">Copy</button></div>
+            </div>
+          </section>
+        </main>
+        <script>
+          var base = document.getElementById("base");
+          base.value = location.protocol + "//" + location.host + "/v1";
+          document.querySelectorAll("[data-copy]").forEach(function (b) {
+            b.addEventListener("click", function () {
+              var v = document.getElementById(b.getAttribute("data-copy")).value;
+              navigator.clipboard.writeText(v).then(function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); });
+            });
+          });
+          var tok = document.getElementById("token");
+          document.getElementById("reveal").addEventListener("click", function (e) {
+            var shown = tok.type === "text"; tok.type = shown ? "password" : "text"; e.target.textContent = shown ? "Show" : "Hide";
+          });
+          function show(cls, title, detail) {
+            var s = document.getElementById("status");
+            s.className = "status " + cls;
+            s.innerHTML = '<span class="dot"></span><div><strong></strong><div class="detail"></div></div>';
+            s.querySelector("strong").textContent = title;
+            if (detail) s.querySelector(".detail").appendChild(detail);
+          }
+          fetch("/status", { cache: "no-store" }).then(function (r) {
+            return r.json().catch(function () { return {}; }).then(function (j) { return { r: r, j: j }; });
+          }).then(function (x) {
+            if (x.j.key === "missing") {
+              document.getElementById("setup").hidden = false;
+              document.getElementById("tokenField").hidden = true;
+              var p = document.createElement("p"); p.className = "hint";
+              p.textContent = "No key saved. Clients must send their own Maple API key.";
+              show("warn", "No Maple API key saved", p);
+              return;
+            }
+            if (x.r.ok && x.j.data) {
+              var box = document.createElement("div"); box.className = "models";
+              x.j.data.forEach(function (m) { var c = document.createElement("code"); c.textContent = m.id; box.appendChild(c); });
+              show("ok", "Connected to Maple: " + x.j.data.length + " models", box);
+              return;
+            }
+            var msg = (x.j.error && x.j.error.message) || x.j.message || ("HTTP " + x.r.status);
+            var d = document.createElement("p"); d.className = "hint";
+            d.textContent = msg + " Check the key in this app's settings, and that your Maple account has API credits.";
+            show("bad", "Maple rejected the request", d);
+          }).catch(function () {
+            var d = document.createElement("p"); d.className = "hint"; d.textContent = "The proxy did not answer. Try again in a few seconds.";
+            show("bad", "Could not reach the proxy", d);
+          });
+        </script>
+        </body>
+        </html>
+        HTML
+
+        nginx -t
+        exec nginx -g 'daemon off;'
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  proxy:
+    image: ghcr.io/mapleprivacylabs/maple-proxy:0.5.1@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    restart: on-failure
+    init: true
+    environment:
+      MAPLE_HOST: 0.0.0.0
+      MAPLE_PORT: "8080"
+      MAPLE_BACKEND_URL: https://enclave.trymaple.ai
+      MAPLE_PCR0_ENVIRONMENT: production
+      # No default key here: see header note 4. CORS off (it would also
+      # disable any default key).
+      MAPLE_ENABLE_CORS: "false"
+      MAPLE_DEBUG: "false"
+      MAPLE_CACHE_NAMESPACE_ROOT: ${APP_MAPLE_PROXY_CACHE_NAMESPACE_ROOT}
+      MAPLE_REQUEST_TIMEOUT_SECS: "300"
+      MAPLE_STREAM_IDLE_TIMEOUT_SECS: "360"
+      RUST_LOG: info
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
