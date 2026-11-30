@@ -259,7 +259,7 @@ services:
       start_period: 10s
 
   proxy:
-    image: ghcr.io/mapleprivacylabs/maple-proxy:0.5.1@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    image: ghcr.io/mapleprivacylabs/maple-proxy:0.5.1@sha256:2fdff64378e418c4baf4542a5f1f933175f6592107736077eadadcda57b25c3c
     restart: on-failure
     init: true
     environment:
