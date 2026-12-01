@@ -11,6 +11,7 @@ services:
 
   docker:
     image: docker:27.2.0-dind@sha256:d1d6d5265119696d8fa9b883f813953c560c5d87ea128a57681239b576f62997
+    # yakitori-allow: access.privileged isolated Docker-in-Docker sidecar for CI jobs, never uses the host Docker socket
     privileged: true
     restart: on-failure
     stop_grace_period: 1m
@@ -43,7 +44,7 @@ services:
       - ${APP_DATA_DIR}/data/dind-run:/var/run/dind
 
   web:
-    image: ghcr.io/oni-giri/act-ci:0.1.5@sha256:729e1288f8f21585489020e080826e32bdc5415c5aa244c6aa18dcc8d59f4335
+    image: ghcr.io/oni-giri/act-ci:0.2.0@sha256:cada966ea9ba9b78e5e44491ab2b0810ecca8fb0ae2d832a199a5b093d47e3c2
     user: "1000:1000"
     restart: on-failure
     init: true
