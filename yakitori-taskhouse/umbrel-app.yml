@@ -1,0 +1,101 @@
+manifestVersion: 2.0
+id: yakitori-taskhouse
+storage:
+  dataRoot: data
+category: developer
+name: Taskhouse
+version: "0.3.0"
+tagline: Lightweight self-hosted issue tracker with sprints, TQL search, and built-in MCP
+icon: https://raw.githubusercontent.com/spro1/taskhouse/v0.3.0/docs/images/logo.svg
+description: >-
+  Taskhouse is a fast, lightweight, Apache-2.0 self-hosted issue tracker for
+  personal projects and small teams. It includes epics, stories, tasks, bugs,
+  and sub-tasks, a ranked backlog, sprints, a live-updating sprint board,
+  customizable workflows, JQL-style TQL search, signed webhooks, optional OIDC
+  SSO, and a built-in MCP server for coding agents — with zero telemetry or
+  external assets.
+
+
+  This package runs the hardened Taskhouse server and PostgreSQL 17, with
+  per-device database and encryption secrets derived by Umbrel.
+
+
+  🛠️ SET-UP INSTRUCTIONS
+
+
+  On first launch, Taskhouse asks for a one-time setup token to create the
+  administrator account. Copy this app's default password from Umbrel's app
+  credentials dialog and paste it as the setup token. Taskhouse deletes the
+  token as soon as the admin account is created.
+
+
+  🤖 AI ASSISTANTS
+
+
+  Create a personal API token (`th_...`) in **My settings → API tokens** and
+  connect your coding agent (Claude Code, Codex, Cursor, etc.) to
+  `http://<device>.local:8769/api/mcp` (or `https://...` / your Tailscale
+  address) with `Authorization: Bearer th_...`. Agents can list projects,
+  search issues with TQL, read/create/update/transition issues, and add
+  comments with Markdown, enforcing your exact permissions and workflow rules.
+  The REST API (`/api/projects`, `/api/issues`, `/api/search`) accepts the same
+  bearer token. Only MCP clients on your local network or tailnet can reach
+  this server; hosted cloud connectors cannot connect to `.local` or LAN
+  addresses.
+
+
+  ⚠️ GOOD TO KNOW
+
+
+  umbrelOS 2.0 or newer is required. All UI pages, first-run setup, account
+  auth (`/api/auth/*`), and admin routes (`/api/admin/*`) stay behind Umbrel's
+  login. Only `/api/mcp`, `/api/projects`, `/api/issues`, and `/api/search`
+  bypass Umbrel's login, and Taskhouse requires a valid personal API token on
+  every request to those routes.
+
+
+  Because `PUBLIC_URL` is unset by default, Taskhouse works over HTTP and HTTPS
+  from `<device>.local`, a LAN IP, or Tailscale. Set `PUBLIC_URL` in app
+  settings if you want absolute browse links in webhooks, OIDC SSO callbacks,
+  or MCP tool output.
+releaseNotes: >-
+  Initial Umbrel package of Taskhouse 0.3.0 (amd64 and arm64) with PostgreSQL
+  17, one-time first-run setup token wired to the app password, built-in
+  Streamable HTTP MCP server, and personal API token REST access.
+developer: spro1
+website: https://github.com/spro1/taskhouse
+dependencies: []
+repo: https://github.com/spro1/taskhouse
+support: https://github.com/spro1/taskhouse/issues
+port: 8769
+gallery:
+  - https://raw.githubusercontent.com/spro1/taskhouse/v0.3.0/docs/images/screenshot-board.png
+  - https://raw.githubusercontent.com/spro1/taskhouse/v0.3.0/docs/images/screenshot-dark.png
+  - https://raw.githubusercontent.com/spro1/taskhouse/v0.3.0/docs/images/screenshot-panel.png
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+deterministicPassword: true
+environment:
+  - name: PUBLIC_URL
+    services:
+      - web
+    note: >-
+      Optional canonical URL (no trailing slash) for webhook links, OIDC SSO
+      callbacks, and MCP issue links. Leave unset to work over HTTP and HTTPS
+      from any address, or set e.g. https://<node>.<tailnet>.ts.net.
+  - name: SESSION_HOURS
+    default: "24"
+    services:
+      - web
+    note: >-
+      How long a browser sign-in session lasts, in hours (default 24). Applies
+      to new sign-ins.
+  - name: WEBHOOK_ALLOW
+    services:
+      - web
+    note: >-
+      Optional comma-separated private or LAN hostnames allowed as webhook
+      targets (loopback and link-local addresses are blocked by default).
+submitter: Yakitori
+submission: https://github.com/Oni-giri/yakitoris-app-store

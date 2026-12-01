@@ -1,0 +1,100 @@
+# Taskhouse 0.3.0 (web app and PostgreSQL 17), adapted from
+# https://github.com/spro1/taskhouse/blob/v0.3.0/docker-compose.yml for umbrelOS 2.0+:
+#   1. Uses official postgres:17.12-alpine (with UTF-8 en_US.UTF-8 locale for
+#      pg_trgm indexing) instead of upstream's taskhouse-postgres:17 image:
+#      upstream strips gosu and runs as uid 70 (which cannot chown Umbrel's
+#      1000:1000 bind mount) and uses a moving :17 tag.
+#   2. Drops upstream's backup sidecar (which bind-mounted ./docker/backup.sh
+#      and ran as root); leaving BACKUP_DIR unset disables the overdue-backup
+#      warning cleanly in server/monitor.ts.
+#   3. Wires SETUP_TOKEN to Umbrel's per-app APP_PASSWORD (deterministicPassword)
+#      so the owner can claim the first admin account from the browser without
+#      reading container logs. Taskhouse deletes setup_token once used.
+#   4. Umbrel login stays on. Whitelist audit (checked against v0.3.0
+#      server/app.ts, server/auth.ts, server/mcp.ts, server/projects.ts,
+#      server/issues.ts, server/search.ts):
+#      - app.use('/api/*', ...) in server/auth.ts enforces a valid session
+#        cookie or personal API token (Authorization: Bearer th_..., checked
+#        for expiry, revocation, and disabled accounts) on every /api/* route
+#        except /api/auth/*.
+#      - /api/mcp, /api/mcp/*: Streamable HTTP MCP endpoint for coding agents
+#        (only POST /api/mcp is active; GET/DELETE return 405; subpaths 404).
+#      - /api/projects, /api/projects/*, /api/issues, /api/issues/*,
+#        /api/search, /api/search/*: REST API for agents and scripts, all
+#        protected by the /api/* bearer-token middleware.
+#      - /api/auth/* (setup, login, invites, resets, OIDC), /api/admin/*,
+#        /api/me/*, /api/users/*, /api/groups, /api/live, /healthz, /metrics,
+#        and all UI pages remain behind Umbrel login.
+#   5. Leaves PUBLIC_URL unset by default (overridable in app settings) so
+#      session cookies follow X-Forwarded-Proto and CSRF/WebSocket origin
+#      checks follow Host/X-Forwarded-Host dynamically across .local, LAN IP,
+#      Tailscale, and .onion over HTTP and HTTPS.
+#   6. Addresses PostgreSQL as yakitori-taskhouse_db_1 on umbrel_main_network,
+#      persists DB and attachment files under APP_DATA_DIR/data/{db,files},
+#      and derives POSTGRES_PASSWORD and SECRET_KEY per device in exports.sh.
+#   7. All images are pinned to release tags and multi-arch (amd64 + arm64)
+#      index digests. Taskhouse has zero telemetry and no external assets.
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: yakitori-taskhouse_web_1
+      APP_PORT: 3000
+      # Machine-to-machine MCP and REST endpoints authenticated by Taskhouse
+      # personal API tokens (Bearer th_...). See header comment item 4.
+      PROXY_AUTH_WHITELIST: "/api/mcp,/api/mcp/*,/api/projects,/api/projects/*,/api/issues,/api/issues/*,/api/search,/api/search/*"
+
+  web:
+    image: ghcr.io/spro1/taskhouse:0.3.0@sha256:3df88e7a831870809e01867db890567982ca9d04edcb5a03d113d0945b84b7a8
+    restart: on-failure
+    init: true
+    stop_grace_period: 30s
+    user: "1000:1000"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://taskhouse:${APP_TASKHOUSE_DB_PASSWORD}@yakitori-taskhouse_db_1:5432/taskhouse
+      DATA_DIR: /data
+      PORT: "3000"
+      SECRET_KEY: ${APP_TASKHOUSE_SECRET_KEY}
+      SETUP_TOKEN: ${APP_PASSWORD}
+      # Unset by default so cookies follow X-Forwarded-Proto and both HTTP and
+      # HTTPS work across .local, IP, Tailscale, and .onion. Override in Umbrel
+      # app settings for absolute links in webhooks, OIDC callbacks, or MCP.
+      PUBLIC_URL: ""
+      TRUST_PROXY: "0"
+      SESSION_HOURS: "24"
+      MAX_UPLOAD_MB: "50"
+      AUDIT_KEEP_DAYS: "365"
+      WEBHOOK_ALLOW: ""
+      HOME: /tmp
+    volumes:
+      - ${APP_DATA_DIR}/data/files:/data
+    healthcheck:
+      # The hardened app image has no shell, curl, or wget; probe with node.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  db:
+    image: postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    restart: on-failure
+    # The official entrypoint starts as root, chowns PGDATA, then drops to postgres. Do not set user:.
+    stop_grace_period: 1m
+    environment:
+      POSTGRES_USER: taskhouse
+      POSTGRES_DB: taskhouse
+      POSTGRES_PASSWORD: ${APP_TASKHOUSE_DB_PASSWORD}
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=en_US.UTF-8
+    volumes:
+      - ${APP_DATA_DIR}/data/db:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: on first boot the image runs a socket-only server during initdb.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U taskhouse -d taskhouse"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
