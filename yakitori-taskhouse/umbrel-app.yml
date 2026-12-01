@@ -4,19 +4,21 @@ storage:
   dataRoot: data
 category: developer
 name: Taskhouse
-version: "0.3.0-umbrel.1"
+version: "0.3.0-umbrel.2"
 tagline: Lightweight self-hosted issue tracker with sprints, TQL search, and built-in MCP
 icon: https://raw.githubusercontent.com/spro1/taskhouse/v0.3.0/docs/images/logo.svg
 description: >-
   Taskhouse is a fast, lightweight, Apache-2.0 self-hosted issue tracker for
   personal projects and small teams. It includes epics, stories, tasks, bugs,
   and sub-tasks, a ranked backlog, sprints, a live-updating sprint board,
-  customizable workflows, JQL-style TQL search, signed webhooks, and a built-in
-  MCP server for coding agents — with zero telemetry or external assets.
+  customizable workflows, JQL-style TQL search, and a built-in MCP server for
+  coding agents — with zero telemetry or external assets.
 
 
-  This package runs the hardened Taskhouse server and PostgreSQL 17, with
-  per-device database and encryption secrets derived by Umbrel.
+  This hardened package runs the Taskhouse server (read-only root filesystem,
+  all Linux capabilities dropped) and PostgreSQL 17 on an isolated internal-only
+  Docker network behind a minimal nginx router, with per-device database and
+  encryption secrets derived by Umbrel.
 
 
   🛠️ SET-UP INSTRUCTIONS
@@ -49,17 +51,16 @@ description: >-
 
 
   umbrelOS 2.0 or newer is required. All UI pages, first-run setup, account
-  auth (`/api/auth/*`), admin routes (`/api/admin/*`), and REST API routes
-  (including project settings and webhooks) stay behind Umbrel's login. Only
-  exact `/api/mcp` bypasses Umbrel's login, where Taskhouse enforces its own
-  authentication (personal API token `Bearer th_...`, or a valid Taskhouse
-  session cookie).
+  auth (`/api/auth/*`), admin routes (`/api/admin/*`), and REST API routes stay
+  behind Umbrel's login. Only exact `POST /api/mcp` bypasses Umbrel's login,
+  and the router strips cookies on `/api/mcp` so only valid Taskhouse personal
+  API tokens (`Authorization: Bearer th_...`) are accepted there.
 
 
-  In `0.3.0`, keep OIDC SSO disabled and use local password accounts behind
-  Umbrel's login (upstream OIDC accepts plain HTTP issuers and skips ID-token
-  signature checks). Site-admin webhooks can reach private/LAN and Docker-peer
-  addresses, so keep webhook creation restricted to trusted owners.
+  **Air-gapped by design:** Taskhouse and PostgreSQL run on an internal-only
+  network with no route to other Umbrel apps, the LAN, or the internet. This
+  prevents outbound SSRF and neighbor-container database access, which also
+  means outbound webhooks, SMTP mail, and OIDC SSO are disabled in this package.
 
 
   Because `PUBLIC_URL` is unset by default, Taskhouse works over HTTP and HTTPS
@@ -69,11 +70,12 @@ description: >-
   HTTPS. Using `tailscale serve` on port `8769` alone may not complete Umbrel's
   `:2000` login handoff for browser sessions.
 releaseNotes: >-
-  Hardens Taskhouse 0.3.0 based on a security and packaging audit: narrows the
-  Umbrel gateway auth bypass to exact `/api/mcp` only (moving `/api/projects/*`,
-  `/api/issues/*`, and `/api/search` back behind Umbrel login), documents
-  dedicated non-admin accounts for coding agents and OIDC/HTTPS `PUBLIC_URL`
-  caveats, and clarifies `SESSION_HOURS` and `WEBHOOK_ALLOW` settings.
+  Deep infrastructure hardening for Taskhouse 0.3.0: isolates the web app and
+  PostgreSQL on an internal-only Docker network (blocking outbound webhook/OIDC
+  SSRF and neighbor-app DB access), adds a hardened nginx front door that
+  enforces POST-only Bearer-token auth on `/api/mcp` (stripping cookies) and
+  strips `Authorization` on cookie-bearing browser requests, and enables
+  `read_only`, `cap_drop: [ALL]`, `no-new-privileges`, and memory/PID caps.
 developer: spro1
 website: https://github.com/spro1/taskhouse
 dependencies: []
@@ -108,8 +110,8 @@ environment:
     services:
       - web
     note: >-
-      Leave unset unless needed. Comma-separated hosts exempt from Taskhouse's
-      loopback and link-local webhook blocklist (ordinary LAN/private addresses
-      are already reachable by site-admin webhooks).
+      Unused in this air-gapped package: Taskhouse runs on an internal-only
+      network with no outbound route, so outbound webhooks are disabled. Leave
+      unset.
 submitter: Yakitori
 submission: https://github.com/Oni-giri/yakitoris-app-store
