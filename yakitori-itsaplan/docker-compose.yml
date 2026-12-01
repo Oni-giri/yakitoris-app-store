@@ -77,9 +77,7 @@ services:
         # Double-escape regex metacharacters (., [, ]) so one backslash
         # survives the sed replacement below and reaches nginx PCRE literally.
         canon_re="$$(printf '%s' "$$canon" | sed 's/[.]/\\\\./g; s/\[/\\\\[/g; s/\]/\\\\]/g')"
-        printf '%s\n' "$$NGINX_CONF" \
-          | sed -e "s#__CANON__#$$canon#g" -e "s#__CANON_RE__#$$canon_re#g" \
-          > /etc/nginx/conf.d/default.conf
+        printf '%s\n' "$$NGINX_CONF" | sed -e "s#__CANON__#$$canon#g" -e "s#__CANON_RE__#$$canon_re#g" > /etc/nginx/conf.d/default.conf
         exec /docker-entrypoint.sh nginx -g 'daemon off;'
     environment:
       ITSAPLAN_PUBLIC_URL: ${APP_ITSAPLAN_PUBLIC_ORIGIN}

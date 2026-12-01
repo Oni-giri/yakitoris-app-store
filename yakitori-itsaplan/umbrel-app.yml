@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: files
 name: It's a Plan
-version: "1.13.0-umbrel.1"
+version: "1.13.0-umbrel.2"
 tagline: Self-hosted issue tracking for teams and AI agents
 icon: https://raw.githubusercontent.com/croffasia/itsaplan/v1.13.0/apps/web/public/icon-512.png
 description: >-
@@ -39,12 +39,10 @@ description: >-
   Umbrel login" in this app's settings; It's a Plan still protects private
   pages and API operations with its own accounts and permissions.
 releaseNotes: >-
-  Fixes It's a Plan getting stuck on "Loading..." when opened from Tailscale or
-  a LAN IP instead of `<device>.local`: the nginx router now rewrites
-  same-origin runtime URLs, Origin/Referer headers, and redirects per request,
-  and a new `ITSAPLAN_PUBLIC_URL` setting lets you set your canonical HTTPS
-  origin for MCP/OAuth metadata, passkeys, and links. Also tightens the
-  `/.well-known` auth whitelist patterns and waits for healthy API startup.
+  Fixes the router startup command after umbrelOS compose patching (removes
+  shell line continuations in the inlined nginx entrypoint). Includes all
+  1.13.0-umbrel.1 Tailscale/IP origin-rewriting and ITSAPLAN_PUBLIC_URL
+  improvements.
 developer: croffasia
 website: https://itsaplan.dev
 dependencies: []
