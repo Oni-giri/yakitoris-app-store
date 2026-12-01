@@ -1,0 +1,118 @@
+# Maple Proxy 0.5.1 (from Maple v3.4.10) plus a small credential front,
+# adapted for umbrelOS 2.0+:
+#   1. Upstream ships only the proxy binary, with no web UI. The "web" service
+#      is ghcr.io/oni-giri/maple-proxy-umbrel (source and tests:
+#      github.com/Oni-giri/maple-proxy-umbrel). It serves:
+#        /        owner setup page (key source, status, models)
+#        /api/*   owner-only setup API
+#        /v1/*    the OpenAI-compatible API, forwarded to Maple Proxy
+#        /healthz liveness
+#      Every other path returns 404.
+#   2. Maple key source, chosen on the setup page:
+#      - Clients provide their own key (default): the client's Authorization
+#        header passes through; nothing is stored.
+#      - Saved on this Umbrel: AES-256-GCM record in data/credentials, key
+#        derived from the device seed (exports.sh).
+#      - Infisical: a read-only machine identity (client secret stored the same
+#        way); the Maple key is held in memory only. Either Infisical on this
+#        Umbrel at http://yakitori-infisical_backend_1:8080 over the shared
+#        Docker network, or a remote https:// instance with hostname checks.
+#      Test and save lists Maple models with the candidate key before
+#      switching; a failure keeps the working configuration. The key is never
+#      in umbrelOS settings, compose, container environment, nginx files or
+#      logs, and never sent to the browser.
+#   3. Owner vs. neighbours. Every app shares umbrel_main_network, so any
+#      container can reach "web" directly, bypassing the Umbrel login. The page
+#      and /api/* answer only connections from OWNER_SOURCE_IP, the bridge
+#      address umbreld's in-process gateway connects from after the login;
+#      others get 404. Setup writes also need https (X-Forwarded-Proto from
+#      the gateway), JSON and a same-origin Origin. The page holds no token.
+#   4. Agent token = APP_PASSWORD (deterministicPassword, shown by umbrelOS).
+#      With a saved source, /v1 requires "Authorization: Bearer <token>" and
+#      the service swaps in the Maple key; wrong token: 401. The token only
+#      works on the four /v1 routes, never on the setup API.
+#   5. Secrets as files. The credential key and agent token reach "web" as
+#      Compose secrets (environment-sourced), so they are not in the
+#      container's environment or `docker inspect`. Compose copies them into
+#      the container's own layer, which umbreld deletes on every stop. That is
+#      why "web" is not read_only (Compose refuses such secrets then).
+#   6. Whitelist audit. Only the four exact /v1 routes below bypass Umbrel's
+#      login; any new upstream route stays behind it until added here.
+#      - Callers: OpenAI SDKs and agents (Hermes etc.) that can't log in.
+#      - Auth: the agent token in saved modes; in client mode Maple's own key
+#        check upstream. Upstream /v1 routes at 0.5.1 are models,
+#        chat/completions, embeddings and systemone; all require a key.
+#        There is no sign-up, admin or config route in the proxy, and the
+#        setup API is not whitelisted.
+#   7. Maple Proxy runs without a default key (MAPLE_API_KEY unset) and with
+#      CORS off: other containers can reach it, so it must never hold a key.
+#   8. MAPLE_CACHE_NAMESPACE_ROOT is derived per device in exports.sh so
+#      provider cache hits survive restarts.
+#   9. No gateway timeout (PROXY_TIMEOUT unset) and unbuffered forwarding, so
+#      long streamed and reasoning responses aren't cut. Maple Proxy's own
+#      idle timeout is 360 s between chunks (upstream default).
+#  10. Images pinned to release tags and multi-arch (amd64 + arm64) digests.
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: yakitori-maple-proxy_web_1
+      APP_PORT: 8080
+      # Exactly upstream's four API routes at 0.5.1, nothing else under /v1.
+      PROXY_AUTH_WHITELIST: "/v1/models,/v1/chat/completions,/v1/embeddings,/v1/systemone"
+
+  web:
+    image: ghcr.io/oni-giri/maple-proxy-umbrel:0.1.0@sha256:30c6d5c3f29ce1cbc330c0b4508708bb3af7c2a3c8e0cd4104f6fb7e966f5aed
+    restart: on-failure
+    user: "1000:1000"
+    cap_drop:
+      - ALL
+    depends_on:
+      proxy:
+        condition: service_healthy
+    environment:
+      MAPLE_UPSTREAM: http://yakitori-maple-proxy_proxy_1:8080
+      # Source address of umbreld's app gateway on umbrel_main_network.
+      OWNER_SOURCE_IP: ${GATEWAY_IP:-10.21.0.1}
+      INFISICAL_ON_UMBREL_URL: http://yakitori-infisical_backend_1:8080
+    secrets:
+      - credential_key
+      - agent_token
+    volumes:
+      - ${APP_DATA_DIR}/data/credentials:/data
+    healthcheck:
+      test: ["CMD", "/maple-proxy-umbrel", "healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  proxy:
+    image: ghcr.io/mapleprivacylabs/maple-proxy:0.5.1@sha256:2fdff64378e418c4baf4542a5f1f933175f6592107736077eadadcda57b25c3c
+    restart: on-failure
+    init: true
+    environment:
+      MAPLE_HOST: 0.0.0.0
+      MAPLE_PORT: "8080"
+      MAPLE_BACKEND_URL: https://enclave.trymaple.ai
+      MAPLE_PCR0_ENVIRONMENT: production
+      # No default key here: see header note 7. CORS off (it would also
+      # disable any default key).
+      MAPLE_ENABLE_CORS: "false"
+      MAPLE_DEBUG: "false"
+      MAPLE_CACHE_NAMESPACE_ROOT: ${APP_MAPLE_PROXY_CACHE_NAMESPACE_ROOT}
+      MAPLE_REQUEST_TIMEOUT_SECS: "300"
+      MAPLE_STREAM_IDLE_TIMEOUT_SECS: "360"
+      RUST_LOG: info
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+secrets:
+  credential_key:
+    environment: APP_MAPLE_PROXY_CREDENTIAL_KEY
+  agent_token:
+    environment: APP_PASSWORD
