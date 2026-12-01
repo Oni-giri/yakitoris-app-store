@@ -11,24 +11,24 @@
 #      so the owner can claim the first admin account from the browser without
 #      reading container logs. Taskhouse deletes setup_token once used.
 #   4. Umbrel login stays on. Whitelist audit (checked against v0.3.0
-#      server/app.ts, server/auth.ts, server/mcp.ts, server/projects.ts,
-#      server/issues.ts, server/search.ts):
-#      - app.use('/api/*', ...) in server/auth.ts enforces a valid session
-#        cookie or personal API token (Authorization: Bearer th_..., checked
-#        for expiry, revocation, and disabled accounts) on every /api/* route
-#        except /api/auth/*.
-#      - /api/mcp, /api/mcp/*: Streamable HTTP MCP endpoint for coding agents
-#        (only POST /api/mcp is active; GET/DELETE return 405; subpaths 404).
-#      - /api/projects, /api/projects/*, /api/issues, /api/issues/*,
-#        /api/search, /api/search/*: REST API for agents and scripts, all
-#        protected by the /api/* bearer-token middleware.
-#      - /api/auth/* (setup, login, invites, resets, OIDC), /api/admin/*,
-#        /api/me/*, /api/users/*, /api/groups, /api/live, /healthz, /metrics,
-#        and all UI pages remain behind Umbrel login.
+#      server/app.ts, server/auth.ts, server/mcp.ts):
+#      - app.use('/api/*', ...) in server/auth.ts enforces a valid Taskhouse
+#        session cookie (sid, checked first) or personal API token
+#        (Authorization: Bearer th_..., checked for expiry, revocation, and
+#        disabled accounts) on every /api/* route except /api/auth/*.
+#      - Only exact /api/mcp bypasses Umbrel login: Streamable HTTP MCP
+#        endpoint for coding agents (only POST /api/mcp is active; GET/DELETE
+#        return 405; no subpaths exist).
+#      - Everything else — /api/projects/* (including project settings, roles,
+#        workflows, exports, and site-admin webhooks), /api/issues/*,
+#        /api/search, /api/auth/* (setup, login, invites, resets, OIDC),
+#        /api/admin/*, /api/me/*, /api/users/*, /api/groups, /api/live,
+#        /healthz, /metrics, and all UI pages — remains behind Umbrel login.
 #   5. Leaves PUBLIC_URL unset by default (overridable in app settings) so
 #      session cookies follow X-Forwarded-Proto and CSRF/WebSocket origin
 #      checks follow Host/X-Forwarded-Host dynamically across .local, LAN IP,
-#      Tailscale, and .onion over HTTP and HTTPS.
+#      and Tailscale over HTTP and HTTPS. Note: setting an https:// PUBLIC_URL
+#      marks session cookies Secure even over plain HTTP.
 #   6. Addresses PostgreSQL as yakitori-taskhouse_db_1 on umbrel_main_network,
 #      persists DB and attachment files under APP_DATA_DIR/data/{db,files},
 #      and derives POSTGRES_PASSWORD and SECRET_KEY per device in exports.sh.
@@ -40,9 +40,9 @@ services:
     environment:
       APP_HOST: yakitori-taskhouse_web_1
       APP_PORT: 3000
-      # Machine-to-machine MCP and REST endpoints authenticated by Taskhouse
-      # personal API tokens (Bearer th_...). See header comment item 4.
-      PROXY_AUTH_WHITELIST: "/api/mcp,/api/mcp/*,/api/projects,/api/projects/*,/api/issues,/api/issues/*,/api/search,/api/search/*"
+      # Exact MCP endpoint only; Taskhouse authenticates every request with a
+      # personal API token (Bearer th_...) or valid session. See item 4 above.
+      PROXY_AUTH_WHITELIST: "/api/mcp"
 
   web:
     image: ghcr.io/spro1/taskhouse:0.3.0@sha256:3df88e7a831870809e01867db890567982ca9d04edcb5a03d113d0945b84b7a8
