@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: files
 name: It's a Plan
-version: "1.13.0"
+version: "1.13.0-umbrel.1"
 tagline: Self-hosted issue tracking for teams and AI agents
 icon: https://raw.githubusercontent.com/croffasia/itsaplan/v1.13.0/apps/web/public/icon-512.png
 description: >-
@@ -21,13 +21,16 @@ description: >-
   Anonymous usage telemetry is disabled in this package.
 
 
-  umbrelOS 2.0 or newer is required. Open through Umbrel's HTTPS launch button
-  and keep using that canonical .local hostname: authentication links, passkeys,
-  OAuth metadata, and generated MCP client configurations are bound to it.
-  Plain HTTP and alternate hostnames are not supported by this package yet.
-  External MCP clients use `https://<device>.local:8743/api/mcp`. REST, MCP,
-  SCIM, and repository webhook routes bypass Umbrel's login and use It's a
-  Plan's own tokens or signatures.
+  umbrelOS 2.0 or newer is required. Open over HTTPS from `<device>.local`, a
+  LAN IP, or Tailscale (plain HTTP page loads redirect to HTTPS for secure
+  session cookies). For MCP OAuth metadata, passkeys, and auth links to
+  advertise a Tailscale or custom origin instead of `https://<device>.local:8743`,
+  set `ITSAPLAN_PUBLIC_URL` in this app's settings — use
+  `https://<tailscale-ip>:8743` (covered by Umbrel's local CA) or a
+  `tailscale serve` URL such as `https://<node>.<tailnet>.ts.net` (required for
+  passkeys and CA-free `.ts.net` TLS). External MCP clients use
+  `<origin>/api/mcp`. REST, MCP, SCIM, and repository webhook routes bypass
+  Umbrel's login and use It's a Plan's own tokens or signatures.
 
 
   Public issue, document, and view HTML pages remain behind Umbrel's login.
@@ -36,11 +39,12 @@ description: >-
   Umbrel login" in this app's settings; It's a Plan still protects private
   pages and API operations with its own accounts and permissions.
 releaseNotes: >-
-  Updates It's a Plan Community to 1.13.0: two-way GitHub/GitLab/Gitea/Forgejo
-  issue sync on the board, redesigned Docs with a persistent page tree and
-  comment threads, unified AI chat and agent runs side panel, and stopping agent
-  runs from the UI, API, or MCP. Also inlines the router config and hardens the
-  trusted-proxy subnet fallback.
+  Fixes It's a Plan getting stuck on "Loading..." when opened from Tailscale or
+  a LAN IP instead of `<device>.local`: the nginx router now rewrites
+  same-origin runtime URLs, Origin/Referer headers, and redirects per request,
+  and a new `ITSAPLAN_PUBLIC_URL` setting lets you set your canonical HTTPS
+  origin for MCP/OAuth metadata, passkeys, and links. Also tightens the
+  `/.well-known` auth whitelist patterns and waits for healthy API startup.
 developer: croffasia
 website: https://itsaplan.dev
 dependencies: []
@@ -53,5 +57,16 @@ gallery:
 path: ""
 defaultUsername: ""
 defaultPassword: ""
+environment:
+  - name: ITSAPLAN_PUBLIC_URL
+    services:
+      - router
+      - api
+      - web
+    note: >-
+      Canonical HTTPS origin (no trailing slash) for MCP/OAuth metadata,
+      passkeys, and auth links. Leave unset for https://<device>.local:8743, or
+      set https://<tailscale-ip>:8743 or a `tailscale serve` address such as
+      https://<node>.<tailnet>.ts.net.
 submitter: Yakitori
 submission: https://github.com/Oni-giri/yakitoris-app-store

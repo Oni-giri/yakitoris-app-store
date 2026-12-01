@@ -4,8 +4,11 @@
 # Umbrel-specific changes:
 #   1. nginx merges the web app and API into one HTTPS-capable origin. The
 #      nginx config is inlined so Umbrel updates reliably apply future changes.
-#   2. Web and API use one canonical absolute HTTPS origin. Relative browser
-#      URLs would break the app's MCP setup page and copied client configs.
+#   2. Web and API derive APP_URL and API_URL from ITSAPLAN_PUBLIC_URL
+#      (defaulting to https://<device>.local:8743, overridable in Umbrel app
+#      settings for Tailscale or custom origins). The router also rewrites
+#      same-origin HTML runtime env, Origin/Referer, and redirects per request
+#      so the browser UI works out of the box from .local, LAN IP, or Tailscale.
 #   3. Postgres, RustFS, and migration backups persist under APP_DATA_DIR/data.
 #   4. Independent secrets are derived from the device seed in exports.sh.
 #   5. All images are pinned to version tags and multi-architecture digests.
@@ -17,7 +20,7 @@ services:
       APP_PORT: 80
       # The app has its own authentication for REST, MCP, SCIM, and Git
       # webhooks. Those non-browser clients cannot complete Umbrel's login.
-      PROXY_AUTH_WHITELIST: "/api,/api/*,/.well-known/oauth-authorization-server*,/.well-known/oauth-protected-resource*,/.well-known/openid-configuration*"
+      PROXY_AUTH_WHITELIST: "/api,/api/*,/.well-known/oauth-authorization-server,/.well-known/oauth-authorization-server/*,/.well-known/oauth-protected-resource,/.well-known/oauth-protected-resource/*,/.well-known/openid-configuration,/.well-known/openid-configuration/*"
       # Agent streams and MCP sessions can stay open for a long time.
       # Umbrel passes this value to Node's proxyTimeout, in milliseconds.
       PROXY_TIMEOUT: 3600000
@@ -28,6 +31,11 @@ services:
   # External API_URL is <origin>/api. The API itself has no /api deployment
   # prefix, so /api/* is stripped before proxying. OAuth discovery documents
   # are sent to the API unchanged.
+  #
+  # Rewrites same-origin browser traffic against ITSAPLAN_PUBLIC_URL so the UI
+  # works from <device>.local, LAN IPs, and Tailscale addresses without CORS
+  # or runtime-env mismatches; cross-site Origins are passed through unchanged
+  # so the API still rejects them.
   router:
     image: nginx:1.30-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
     restart: on-failure
@@ -40,17 +48,72 @@ services:
     entrypoint:
       - /bin/sh
       - -c
-      - printf '%s' "$$NGINX_CONF" > /etc/nginx/conf.d/default.conf && exec /docker-entrypoint.sh nginx -g 'daemon off;'
+      - |
+        set -eu
+        default_canon="$${ITSAPLAN_DEFAULT_PUBLIC_URL%/}"
+        raw="$${ITSAPLAN_PUBLIC_URL:-$$default_canon}"
+        while [ "$${raw%/}" != "$$raw" ]; do raw="$${raw%/}"; done
+        if printf '%s\n' "$$raw" | grep -Eq '^https?://(\[[0-9A-Fa-f:]+\]|[A-Za-z0-9.-]+)(:[0-9]+)?$$'; then
+          canon="$$raw"
+        else
+          echo "itsaplan router: invalid ITSAPLAN_PUBLIC_URL '$$raw', falling back to $$default_canon" >&2
+          canon="$$default_canon"
+        fi
+        # Hosts configured as https:// overrides (for example `tailscale serve`
+        # or another external TLS terminator) arrive at Umbrel over plain HTTP,
+        # so Umbrel reports X-Forwarded-Proto: http. Record the override host so
+        # nginx still treats it as https and does not loop on 302 redirects.
+        hosts=/etc/nginx/itsaplan-https-hosts.conf
+        : > "$$hosts"
+        if [ "$$canon" != "$$default_canon" ]; then
+          case "$$canon" in
+            https://*)
+              override_host="$${canon#https://}"
+              override_host="$${override_host%:443}"
+              printf '"%s" 1;\n' "$$override_host" >> "$$hosts"
+              ;;
+          esac
+        fi
+        # Double-escape regex metacharacters (., [, ]) so one backslash
+        # survives the sed replacement below and reaches nginx PCRE literally.
+        canon_re="$$(printf '%s' "$$canon" | sed 's/[.]/\\\\./g; s/\[/\\\\[/g; s/\]/\\\\]/g')"
+        printf '%s\n' "$$NGINX_CONF" \
+          | sed -e "s#__CANON__#$$canon#g" -e "s#__CANON_RE__#$$canon_re#g" \
+          > /etc/nginx/conf.d/default.conf
+        exec /docker-entrypoint.sh nginx -g 'daemon off;'
     environment:
+      ITSAPLAN_PUBLIC_URL: ${APP_ITSAPLAN_PUBLIC_ORIGIN}
+      ITSAPLAN_DEFAULT_PUBLIC_URL: ${APP_ITSAPLAN_PUBLIC_ORIGIN}
       NGINX_CONF: |
         map $$http_upgrade $$connection_upgrade {
             default upgrade;
             ''      close;
         }
 
-        map $$http_x_forwarded_proto $$itsaplan_proto {
-            default $$http_x_forwarded_proto;
-            ''      $$scheme;
+        # Treat hosts configured as https:// overrides (and portless *.ts.net
+        # `tailscale serve` hosts) as HTTPS even when TLS ends before Umbrel.
+        map $$http_host $$itsaplan_https_host {
+            default 0;
+            ~*\.ts\.net$$ 1;
+            include /etc/nginx/itsaplan-https-hosts.conf;
+        }
+
+        map "$$http_x_forwarded_proto|$$itsaplan_https_host" $$itsaplan_proto {
+            "~^https\|" https;
+            "~\|1$$"    https;
+            default     http;
+        }
+
+        # Only rewrite Access-Control-Allow-Origin when upstream actually sent one.
+        map "$$origin_rewritten|$$upstream_http_access_control_allow_origin" $$itsaplan_acao {
+            "~^1\|.+" $$http_origin;
+            default   $$upstream_http_access_control_allow_origin;
+        }
+
+        # sub_filter only sees uncompressed bodies; only HTML carries __ITSAPLAN_ENV__.
+        map $$http_accept $$upstream_accept_encoding {
+            ~*text/html "";
+            default     $$http_accept_encoding;
         }
 
         server {
@@ -78,15 +141,37 @@ services:
             }
 
             location /api/ {
+                # Only rewrite true same-origin (scheme + host + port) requests;
+                # cross-site and cross-scheme Origins pass through unchanged.
+                set $$origin_out $$http_origin;
+                set $$origin_rewritten "";
+                set $$origin_check "$$itsaplan_proto://$$http_host|$$http_origin";
+                if ($$origin_check ~* "^([^|]+)\|\1$$") {
+                    set $$origin_out "__CANON__";
+                    set $$origin_rewritten 1;
+                }
+                set $$referer_out $$http_referer;
+                set $$referer_check "$$itsaplan_proto://$$http_host|$$http_referer";
+                if ($$referer_check ~* "^([^|]+)\|\1(/.*)?$$") {
+                    set $$referer_out "__CANON__$$2";
+                }
+
                 rewrite ^/api/(.*)$$ /$$1 break;
 
                 proxy_set_header Host $$http_host;
+                proxy_set_header Origin $$origin_out;
+                proxy_set_header Referer $$referer_out;
                 proxy_set_header X-Real-IP $$remote_addr;
                 proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
                 proxy_set_header X-Forwarded-Proto $$itsaplan_proto;
                 proxy_http_version 1.1;
                 proxy_set_header Upgrade $$http_upgrade;
                 proxy_set_header Connection $$connection_upgrade;
+
+                proxy_hide_header Access-Control-Allow-Origin;
+                add_header Access-Control-Allow-Origin $$itsaplan_acao always;
+                proxy_redirect ~*^__CANON_RE__(/.*|\?.*|)$$ $$itsaplan_proto://$$http_host$$1;
+                proxy_cookie_domain ~.+ "";
 
                 # MCP, agent chats, and agent runs are streaming endpoints.
                 proxy_request_buffering off;
@@ -108,15 +193,39 @@ services:
             }
 
             location / {
+                # Session cookies carry __Host- and Secure; redirect plain-HTTP
+                # browser navigations to HTTPS on the same port.
+                set $$nav_redirect "";
+                if ($$itsaplan_proto = http) {
+                    set $$nav_redirect "h";
+                }
+                if ($$request_method = GET) {
+                    set $$nav_redirect "$${nav_redirect}g";
+                }
+                if ($$http_accept ~* "text/html") {
+                    set $$nav_redirect "$${nav_redirect}a";
+                }
+                if ($$nav_redirect = "hga") {
+                    return 302 https://$$http_host$$request_uri;
+                }
+
                 proxy_set_header Host $$http_host;
                 proxy_set_header X-Real-IP $$remote_addr;
                 proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
                 proxy_set_header X-Forwarded-Proto $$itsaplan_proto;
+                proxy_set_header Accept-Encoding $$upstream_accept_encoding;
                 proxy_http_version 1.1;
                 proxy_set_header Upgrade $$http_upgrade;
                 proxy_set_header Connection $$connection_upgrade;
                 proxy_read_timeout 300s;
                 proxy_send_timeout 300s;
+
+                proxy_redirect ~*^__CANON_RE__(/.*|\?.*|)$$ $$itsaplan_proto://$$http_host$$1;
+                # Match __CANON__/api specifically so large issue/doc payloads
+                # mentioning the bare base URL do not alter React Flight chunks.
+                sub_filter_once off;
+                sub_filter "__CANON__/api" "$$itsaplan_proto://$$http_host/api";
+
                 proxy_pass http://$$itsaplan_web;
             }
         }
@@ -138,7 +247,7 @@ services:
     volumes:
       - ${APP_DATA_DIR}/data/postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U itsaplan -d itsaplan"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U itsaplan -d itsaplan"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -209,8 +318,25 @@ services:
     restart: on-failure
     init: true
     stop_grace_period: 1m
-    # The migrate service has already run migrations.
-    command: ["bun", "run", "apps/api/src/index.ts"]
+    # The migrate service has already run migrations. Derive APP_URL and
+    # API_URL from ITSAPLAN_PUBLIC_URL so one Umbrel setting updates both,
+    # falling back to ITSAPLAN_DEFAULT_PUBLIC_URL if cleared or invalid.
+    command:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        default_canon="$${ITSAPLAN_DEFAULT_PUBLIC_URL%/}"
+        raw="$${ITSAPLAN_PUBLIC_URL:-$$default_canon}"
+        while [ "$${raw%/}" != "$$raw" ]; do raw="$${raw%/}"; done
+        if printf '%s\n' "$$raw" | grep -Eq '^https?://(\[[0-9A-Fa-f:]+\]|[A-Za-z0-9.-]+)(:[0-9]+)?$$'; then
+          canon="$$raw"
+        else
+          echo "itsaplan api: invalid ITSAPLAN_PUBLIC_URL '$$raw', falling back to $$default_canon" >&2
+          canon="$$default_canon"
+        fi
+        export APP_URL="$$canon" API_URL="$$canon/api"
+        exec bun run apps/api/src/index.ts
     depends_on:
       postgres:
         condition: service_healthy
@@ -225,10 +351,10 @@ services:
       BETTER_AUTH_SECRET: ${APP_ITSAPLAN_AUTH_SECRET}
       APP_ENCRYPTION_KEY: ${APP_ITSAPLAN_ENCRYPTION_KEY}
 
-      # Canonical URLs are used for links, OAuth issuer metadata, and host-only
-      # secure cookies. Browser traffic itself uses the same-origin /api route.
-      API_URL: ${APP_ITSAPLAN_API_URL}
-      APP_URL: ${APP_ITSAPLAN_PUBLIC_ORIGIN}
+      # Canonical origin (overridable via Umbrel app settings) used for links,
+      # OAuth/MCP issuer metadata, passkeys, and host-only secure cookies.
+      ITSAPLAN_PUBLIC_URL: ${APP_ITSAPLAN_PUBLIC_ORIGIN}
+      ITSAPLAN_DEFAULT_PUBLIC_URL: ${APP_ITSAPLAN_PUBLIC_ORIGIN}
       COOKIE_DOMAIN: ""
 
       # Both nginx and Umbrel's gateway append to X-Forwarded-For. The API
@@ -293,17 +419,33 @@ services:
     restart: on-failure
     init: true
     stop_grace_period: 1m
+    command:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        default_canon="$${ITSAPLAN_DEFAULT_PUBLIC_URL%/}"
+        raw="$${ITSAPLAN_PUBLIC_URL:-$$default_canon}"
+        while [ "$${raw%/}" != "$$raw" ]; do raw="$${raw%/}"; done
+        if printf '%s\n' "$$raw" | grep -Eq '^https?://(\[[0-9A-Fa-f:]+\]|[A-Za-z0-9.-]+)(:[0-9]+)?$$'; then
+          canon="$$raw"
+        else
+          echo "itsaplan web: invalid ITSAPLAN_PUBLIC_URL '$$raw', falling back to $$default_canon" >&2
+          canon="$$default_canon"
+        fi
+        export API_URL="$$canon/api"
+        exec node apps/web/server.js
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     environment:
       NODE_ENV: production
       PORT: 3001
       HOSTNAME: 0.0.0.0
-      # Absolute same-origin API URL. A relative value breaks the MCP setup
-      # page (new URL(MCP_URL)) and produces unusable external client configs.
-      # Keep this equal to the API service's configured API_URL; that value
-      # already includes the external /api prefix.
-      API_URL: ${APP_ITSAPLAN_API_URL}
+      # Canonical origin (overridable via Umbrel app settings); API_URL is
+      # derived as <origin>/api at start so web and api stay in lockstep.
+      ITSAPLAN_PUBLIC_URL: ${APP_ITSAPLAN_PUBLIC_ORIGIN}
+      ITSAPLAN_DEFAULT_PUBLIC_URL: ${APP_ITSAPLAN_PUBLIC_ORIGIN}
       # Server-side media and calendar proxying still uses the internal API.
       SERVICE_URL_API: http://yakitori-itsaplan_api_1:3000
       PRIVACY_URL: ""
