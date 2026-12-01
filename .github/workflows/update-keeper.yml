@@ -117,7 +117,19 @@ jobs:
           digest = os.environ["DIGEST"]
 
           compose_path = Path("yakitori-keeper/docker-compose.yml")
+          app_path = Path("yakitori-keeper/umbrel-app.yml")
           compose_text = compose_path.read_text()
+          app_text = app_path.read_text()
+
+          # Package-only releases are "<upstream>-umbrel.N"; never "update" those back
+          # to the bare upstream version they already ship.
+          current = re.search(r'^version: "([0-9]+\.[0-9]+\.[0-9]+)(-umbrel\.[0-9]+)?"$', app_text, re.M)
+          if not current:
+              raise SystemExit("Could not read the version field in umbrel-app.yml")
+          if current.group(1) == version:
+              print(f"Keeper.sh {version} is already packaged ({current.group(0)})")
+              sys.exit(0)
+
           new_compose, n_img = re.subn(
               r"ghcr\.io/ridafkih/keeper-standalone:\S+",
               f"ghcr.io/ridafkih/keeper-standalone:{version}@{digest}",
@@ -134,18 +146,17 @@ jobs:
           )
           if n_head != 1:
               raise SystemExit("Expected the version in the compose header comment")
-          compose_path.write_text(new_compose)
 
-          app_path = Path("yakitori-keeper/umbrel-app.yml")
-          app_text = app_path.read_text()
           new_app, n_ver = re.subn(
-              r'^version: "[0-9]+\.[0-9]+\.[0-9]+"$',
+              r'^version: "[0-9]+\.[0-9]+\.[0-9]+(-umbrel\.[0-9]+)?"$',
               f'version: "{version}"',
               app_text,
               flags=re.M,
           )
           if n_ver != 1:
               raise SystemExit(f"Expected 1 version field in umbrel-app.yml, matched {n_ver}")
+
+          compose_path.write_text(new_compose)
 
           # Move the gallery to the new tag only when every image still exists
           # there; otherwise keep the old, working URLs.
