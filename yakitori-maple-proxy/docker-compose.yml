@@ -62,7 +62,7 @@ services:
       PROXY_AUTH_WHITELIST: "/v1/models,/v1/chat/completions,/v1/embeddings,/v1/systemone"
 
   web:
-    image: ghcr.io/oni-giri/maple-proxy-umbrel:0.1.0@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    image: ghcr.io/oni-giri/maple-proxy-umbrel:0.1.0@sha256:30c6d5c3f29ce1cbc330c0b4508708bb3af7c2a3c8e0cd4104f6fb7e966f5aed
     restart: on-failure
     user: "1000:1000"
     cap_drop:
