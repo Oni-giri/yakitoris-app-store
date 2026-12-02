@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: developer
 name: Act-CI
-version: "0.2.0"
+version: "0.2.1"
 tagline: Self-hosted GitHub Actions CI powered by nektos/act
 description: >-
   ⚠️ Security & host-access disclosure: Act-CI runs a privileged
@@ -36,22 +36,21 @@ description: >-
   and audit every read and write on the append-only Activity page.
 releaseNotes: >-
   ⚠️ Security update: please install it as soon as you can. Wait until no runs
-  are active first, because updating fails them. In earlier versions, one
-  repository could run code in another repository's jobs and read their
-  secrets. Act-CI now starts each run with clean tools. If code you don't trust
-  may have run, replace the secrets and Git credentials saved in Act-CI, and any
-  others its jobs could access.
+  are active first, because updating fails them. In earlier versions, workflow
+  jobs could open Act-CI's admin pages and take control of it, including its
+  saved secrets. Jobs now run on their own network, and the admin pages only
+  open through Umbrel's login. If code you don't trust may have run, check your
+  API tokens and repositories, and replace the secrets and Git credentials
+  saved in Act-CI.
 
 
-  Volumes on Act-CI's private Docker are now deleted between runs, so some
-  repeat runs may be slower, and workflows can't keep data there. Only let
-  repositories you trust use Docker inside jobs.
+  This update also fixes Act-CI's Docker sometimes failing to start after a
+  restart, and image cleanup stopping on Docker warnings.
 
 
-  Also in this update: runs using HEAD work again, recently downloaded images
-  are no longer deleted too early, large logs slow the server down less, and
-  Safari sign-in is more reliable. New features include cancelling outdated
-  runs, and run time and resource measurements.
+  Updating from a version before 0.2.0? That release fixed another security
+  issue, and now deletes volumes on Act-CI's private Docker between runs, so
+  some repeat runs may be slower.
 developer: Yakitori
 website: https://github.com/Oni-giri/act-ci
 dependencies: []
@@ -62,6 +61,6 @@ gallery: []
 path: ""
 defaultUsername: ""
 defaultPassword: ""
-icon: https://raw.githubusercontent.com/Oni-giri/act-ci/v0.2.0/assets/icon.svg
+icon: https://raw.githubusercontent.com/Oni-giri/act-ci/v0.2.1/assets/icon.svg
 submitter: Yakitori
 submission: https://github.com/Oni-giri/yakitoris-app-store

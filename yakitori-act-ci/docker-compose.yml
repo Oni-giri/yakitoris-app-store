@@ -21,7 +21,8 @@ services:
       - /bin/sh
       - -ec
       - |
-        rm -f /data/docker.pid
+        rm -f /data/docker.pid /var/run/dind/docker.sock
+        rm -f /data/exec/containerd/containerd.pid
         mkdir -p /var/run/dind
         chmod 0755 /var/run/dind
         dockerd-entrypoint.sh dockerd \
@@ -39,12 +40,16 @@ services:
           sleep 0.5
         done
         wait "$$dind_pid"
+    # Keep jobs away from web and every other Umbrel app. web uses this Docker through the
+    # shared socket file instead.
+    networks:
+      - jobs
     volumes:
       - ${APP_DATA_DIR}/data/docker:/data
       - ${APP_DATA_DIR}/data/dind-run:/var/run/dind
 
   web:
-    image: ghcr.io/oni-giri/act-ci:0.2.0@sha256:cada966ea9ba9b78e5e44491ab2b0810ecca8fb0ae2d832a199a5b093d47e3c2
+    image: ghcr.io/oni-giri/act-ci:0.2.1@sha256:dd94abe288c193c776bd80af19c06f4feb2a8085e47f298a52ce380b95cb1a37
     user: "1000:1000"
     restart: on-failure
     init: true
@@ -59,6 +64,13 @@ services:
       ACT_CI_MASTER_KEY: "${APP_YAKITORI_ACT_CI_MASTER_KEY}"
       ACT_CI_CSRF_SECRET: "${APP_YAKITORI_ACT_CI_CSRF_SECRET}"
       ACT_CI_ALLOW_LOCAL_REPOS: "0"
+      # Umbrel checks logins and connects from this gateway. No other connection can open the
+      # admin pages.
+      ACT_CI_LOGIN_PROXIES: "gateway"
     volumes:
       - ${APP_DATA_DIR}/data/app:/data
       - ${APP_DATA_DIR}/data/dind-run:/var/run/dind
+
+# yakitori-allow: compose.networks keeps CI jobs off umbrel_main_network, away from web and other apps
+networks:
+  jobs:
