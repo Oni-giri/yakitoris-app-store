@@ -1,0 +1,93 @@
+manifestVersion: 2.0
+id: yakitori-wuflow
+storage:
+  dataRoot: data
+category: developer
+name: wuFlow
+version: "1.5.1"
+tagline: Lean, security-first issue tracker with Kanban, releases, and daily planner
+icon: https://raw.githubusercontent.com/pwurbs/wuflow/v1.5.1/static/logo.png
+description: >-
+  wuFlow is a lean, security-first, self-hosted issue tracker combining a
+  configurable Kanban board, backlog, release planning, daily planner, My Work
+  view, subtasks, change history, Markdown descriptions/comments, and
+  role-based user management.
+
+
+  This package runs wuFlow's single static Go binary and embedded frontend with
+  SQLite WAL storage under `data/wuflow`, zero external dependencies, zero
+  telemetry, a read-only container filesystem, and per-device signing secrets
+  derived by Umbrel.
+
+
+  🛠️ SET-UP INSTRUCTIONS
+
+
+  1. Open wuFlow over `https://` and sign in with email `admin@local` and the
+  default password shown by Umbrel (`APP_PASSWORD`).
+
+
+  2. Change the admin email and password in wuFlow's user settings at any time;
+  the initial admin settings only run once when the database is empty.
+
+
+  3. Create additional users (`sysadmin`, `admin`, or `user` roles) and
+  projects under **System Settings**.
+
+
+  ⚠️ GOOD TO KNOW
+
+
+  umbrelOS 2.0 or newer is required. The entire app stays behind Umbrel's login
+  with no gateway auth bypasses. wuFlow sets `Secure` auth cookies by default
+  (`WF_SECURE_COOKIE=true`), so open it over `https://<device>.local:8775` (or
+  toggle `WF_SECURE_COOKIE` to `false` in app settings if you must use plain
+  HTTP on a private LAN). Because Umbrel forwards all clients from one gateway
+  address, wuFlow's login-failure and token-refresh IP rate limits are shared
+  across your network (authenticated API write limits are per user). wuFlow
+  uses browser-cookie authentication only and does not expose API tokens or an
+  MCP endpoint. Back up `data/wuflow` to preserve your SQLite database (note
+  that moving app data to an external drive or network share excludes it from
+  Umbrel's automatic backups).
+releaseNotes: >-
+  Initial Umbrel package of wuFlow 1.5.1 (amd64 and arm64), with embedded
+  SQLite storage, hardened read-only runtime, per-device session key
+  derivation, and HTTPS Secure cookies.
+developer: Peter Wurbs
+website: https://wuflow.dev
+dependencies: []
+repo: https://github.com/pwurbs/wuflow
+support: https://github.com/pwurbs/wuflow/issues
+port: 8775
+requiresHttps: true
+gallery:
+  - https://raw.githubusercontent.com/pwurbs/wuflow/v1.5.1/docs/screenshots/board.png
+  - https://raw.githubusercontent.com/pwurbs/wuflow/v1.5.1/docs/screenshots/my-work.png
+path: ""
+defaultUsername: admin@local
+deterministicPassword: true
+environment:
+  - name: WF_SECURE_COOKIE
+    default: "true"
+    options: ["true", "false"]
+    services:
+      - web
+    note: >-
+      Keep true for HTTPS access (recommended). Set to false only if you need
+      to sign in over plain HTTP on a trusted LAN.
+  - name: WF_API_RATE_LIMIT
+    default: "true"
+    options: ["true", "false"]
+    services:
+      - web
+    note: >-
+      Per-user write rate limiting (60 POST/PUT/DELETE requests per minute).
+  - name: WF_LOG_LEVEL
+    default: "info"
+    options: ["debug", "info", "warn", "error"]
+    services:
+      - web
+    note: >-
+      Container log verbosity.
+submitter: Yakitori
+submission: https://github.com/Oni-giri/yakitoris-app-store

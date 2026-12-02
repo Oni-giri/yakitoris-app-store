@@ -1,0 +1,64 @@
+# wuFlow 1.5.1 (single static Go binary + embedded TypeScript frontend + SQLite),
+# adapted for umbrelOS 2.0+:
+#   1. Single-container SQLite storage persists under
+#      APP_DATA_DIR/data/wuflow:/data (WAL mode). Upstream defaults to UID 999
+#      (appuser); running as user 1000:1000 with HOME=/tmp lets the Go binary
+#      write directly to Umbrel's 1000:1000 bind mounts.
+#   2. Zero gateway auth bypasses: wuFlow uses browser-only HttpOnly
+#      SameSite=Strict cookies with no API-token or MCP endpoints, so every
+#      route stays behind Umbrel's login (no PROXY_AUTH_WHITELIST).
+#   3. First-run admin is seeded idempotently on an empty database using
+#      WF_INITIAL_ADMIN_EMAIL=admin@local and WF_INITIAL_ADMIN_PASSWORD set to
+#      Umbrel's APP_PASSWORD (deterministicPassword: true). Password and email
+#      can be changed in wuFlow's user settings afterwards without being
+#      overwritten on restart.
+#   4. WF_SECRET_KEY is derived per device in exports.sh so sessions survive
+#      restarts and updates.
+#   5. WF_SECURE_COOKIE defaults to true to match requiresHttps: true (and can
+#      be toggled to false in app settings for plain-HTTP LAN access).
+#      WF_REMOTE_IP_HEADER is left unset because Umbrel's gateway forwards every
+#      caller as 127.0.0.1.
+#   6. Hardened container runtime: read_only rootfs with /tmp tmpfs,
+#      cap_drop: [ALL], no-new-privileges, bounded memory/PIDs, and a 127.0.0.1
+#      /api/health probe with a Pi-friendly start_period.
+#   7. Pinned to release tag 1.5.1 and its multi-arch (amd64 + arm64) digest.
+#      wuFlow makes zero outbound network calls and collects no telemetry.
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: yakitori-wuflow_web_1
+      APP_PORT: 8080
+
+  web:
+    image: ghcr.io/pwurbs/wuflow:1.5.1@sha256:443908b6344c8a3b8a7a21c23b45d63b7870201bc935e153d4f0f911661a0b7d
+    restart: on-failure
+    stop_grace_period: 30s
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges
+    mem_limit: 256m
+    pids_limit: 128
+    environment:
+      HOME: /tmp
+      WF_PORT: "8080"
+      WF_DBPATH: /data/wuflow.db
+      WF_INITIAL_ADMIN_EMAIL: admin@local
+      WF_INITIAL_ADMIN_PASSWORD: ${APP_PASSWORD}
+      WF_SECRET_KEY: ${APP_WUFLOW_SECRET_KEY}
+      WF_SECURE_COOKIE: "true"
+      WF_API_RATE_LIMIT: "true"
+      WF_LOG_LEVEL: info
+    volumes:
+      - ${APP_DATA_DIR}/data/wuflow:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
