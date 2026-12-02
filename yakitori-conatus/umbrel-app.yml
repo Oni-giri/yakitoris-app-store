@@ -1,0 +1,169 @@
+manifestVersion: 2.0
+id: yakitori-conatus
+storage:
+  dataRoot: data
+category: files
+name: Conatus
+version: "1.6.0"
+tagline: Self-hosted task manager for projects, recurring work, collaboration, and AI agents
+icon: https://raw.githubusercontent.com/nojusmorkunas/conatus/v1.6.0/public/icon-512.png
+description: >-
+  Conatus is a self-hosted task manager inspired by Todoist. Organise projects
+  with sections, nested sub-tasks, labels, four priority levels, saved filters,
+  and list, board, or calendar views. Add tasks in natural language (`tomorrow
+  9am every weekday p1 #work @focus`), set separate due dates and deadlines,
+  collaborate on shared projects with comments and file attachments, import
+  from Todoist, and keep working offline as an installable PWA.
+
+
+  This package runs Conatus, PostgreSQL 17, RustFS S3-compatible attachment
+  storage, automated daily `pg_dump` backups, and the official Conatus MCP
+  server behind an HTTPS-aware router, with per-device secrets derived by
+  Umbrel and telemetry turned off.
+
+
+  🛠️ SET-UP INSTRUCTIONS
+
+
+  1. Open Conatus over `https://` and sign in with username `umbrel` and the
+  default password shown by Umbrel (`APP_PASSWORD`). You can change the
+  password at any time under **Settings → Account**.
+
+
+  2. Registration is invite-only (`REGISTRATION_MODE=invite-only`): create
+  single-use signup links for family or teammates under **Settings →
+  Administration**.
+
+
+  3. Optional: import projects from a Todoist API token or backup ZIP under
+  **Settings → Import**, or generate a private iCal feed URL under **Settings**
+  for your calendar app.
+
+
+  🤖 AI ASSISTANTS
+
+
+  The bundled Conatus MCP server is ready out of the box—on first boot it
+  registers a revocable **Umbrel MCP** token in Conatus. Point MCP clients on
+  your local network or tailnet (Claude Code, Cursor, Antigravity, OpenCode) at
+  `https://<device>.local:4399/mcp` (or `http://<device>.local:4399/mcp` if the
+  client does not trust Umbrel's local CA) with header `Authorization: Bearer
+  <APP_PASSWORD>`.
+
+
+  To restrict the MCP server to specific projects or read-only scopes, create a
+  scoped `tdm_` token in **Settings → API tokens**, paste it into
+  `TASKS_API_TOKEN` in this app's Umbrel settings, and revoke the initial
+  **Umbrel MCP** token. REST API clients use `https://<device>.local:4399/api/v1`
+  with a `tdc_` or `tdm_` token, and other apps on this Umbrel can reach MCP
+  internally at `http://yakitori-conatus_mcp_1:3001/mcp`.
+
+
+  ⚠️ GOOD TO KNOW
+
+
+  umbrelOS 2.0 or newer is required. Every web page, sign-in, invite
+  registration (`/register`), and native device approval (`/device-login`) stay
+  behind Umbrel's login. Only `/mcp` (POST, authenticated with `Bearer
+  <APP_PASSWORD>`), `/api/v1/*` (authenticated by Conatus session or scoped
+  `tdc_`/`tdm_` tokens, plus `/api/v1/openapi.json` and rate-limited mobile
+  token exchange at `/api/v1/auth/device-token`), and `/api/ical/*` (192-bit
+  per-user calendar feed token) bypass Umbrel's login. Because Umbrel forwards
+  all callers as `127.0.0.1`, Conatus's per-IP login rate limit is shared
+  across your network. Cloud-hosted MCP connectors cannot reach a `.local` or
+  LAN address—connect from clients on your network or tailnet. All database
+  state, S3 attachments, daily database dumps (`data/backups`), and MCP token
+  state live under `data/`.
+releaseNotes: >-
+  Initial Umbrel package of Conatus 1.6.0 and Conatus MCP 0.4.0 (amd64 and
+  arm64), with PostgreSQL 17, RustFS S3 attachment storage, daily database
+  backups, offline PWA support over HTTPS, iCal feeds, REST API v1, and
+  zero-config Streamable HTTP MCP.
+developer: Nojus Morkūnas
+website: https://useconatus.com
+dependencies: []
+repo: https://github.com/nojusmorkunas/conatus
+support: https://github.com/nojusmorkunas/conatus/issues
+port: 4399
+requiresHttps: true
+gallery:
+  - https://raw.githubusercontent.com/nojusmorkunas/conatus/v1.6.0/docs/screenshots/today.png
+  - https://raw.githubusercontent.com/nojusmorkunas/conatus/v1.6.0/docs/screenshots/task.png
+path: ""
+defaultUsername: umbrel
+deterministicPassword: true
+environment:
+  - name: PUBLIC_BASE_URL
+    services:
+      - app
+    note: >-
+      Public HTTPS address advertised in /api/v1/openapi.json. Leave unset for
+      https://<device>.local:4399, or set your Tailscale or custom domain URL.
+  - name: AUTH_URL
+    services:
+      - app
+    note: >-
+      Canonical Auth.js origin required only when configuring OpenID Connect
+      SSO (<AUTH_URL>/api/auth/callback/oidc). Leave empty otherwise so .local,
+      LAN IP, and Tailscale all work automatically.
+  - name: REGISTRATION_MODE
+    default: "invite-only"
+    options: ["invite-only", "open"]
+    services:
+      - app
+    note: >-
+      Account sign-up policy after the initial admin is created. Keep
+      invite-only unless every person who can pass Umbrel's login may self-register.
+  - name: TASKS_API_TOKEN
+    services:
+      - mcp
+    note: >-
+      Optional scoped tdm_ token from Conatus Settings → API tokens for the
+      bundled /mcp server. Leave empty to use the auto-provisioned Umbrel MCP token.
+  - name: PUSH_ALLOW_PRIVATE_NETWORKS
+    default: "0"
+    options: ["0", "1"]
+    services:
+      - app
+    note: >-
+      Set to 1 to let mobile apps register plain-HTTP or LAN/tailnet UnifiedPush
+      endpoints (such as a self-hosted ntfy server).
+  - name: AUTH_OIDC_ISSUER
+    services:
+      - app
+    note: >-
+      OpenID Connect issuer URL (for example Keycloak or Authentik). Requires
+      AUTH_URL, AUTH_OIDC_ID, and AUTH_OIDC_SECRET.
+  - name: AUTH_OIDC_ID
+    services:
+      - app
+    note: >-
+      OpenID Connect confidential client ID.
+  - name: AUTH_OIDC_SECRET
+    services:
+      - app
+    note: >-
+      OpenID Connect confidential client secret.
+  - name: AUTH_OIDC_NAME
+    services:
+      - app
+    note: >-
+      Label shown on the single sign-on button (defaults to SSO).
+  - name: SMTP_HOST
+    services:
+      - app
+    note: >-
+      Optional SMTP server hostname for email reminders and password resets
+      (requires SMTP_PORT and SMTP_FROM).
+  - name: SMTP_PORT
+    services:
+      - app
+    note: >-
+      Optional SMTP server port (for example 587).
+  - name: SMTP_FROM
+    services:
+      - app
+    note: >-
+      Sender address for outgoing emails (for example Conatus <tasks@example.com>).
+submitter: Yakitori
+submission: https://github.com/Oni-giri/yakitoris-app-store

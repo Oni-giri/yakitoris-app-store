@@ -25,6 +25,7 @@ https://github.com/Oni-giri/yakitoris-app-store
 | [BrowserPier](https://github.com/Oni-giri/browser-pier) | `yakitori-browserpier` | Developer | `7436` (`+7438` WebRTC) | `amd64` | Persistent Chromium browser profiles your AI agents can borrow via CDP, REST, or MCP |
 | [Chartbrew](https://github.com/chartbrew/chartbrew) | `yakitori-chartbrew` | Developer | `4018` (HTTPS) | `amd64`, `arm64` | Live dashboards and reports from SQL/NoSQL databases and APIs, with an AI assistant, Data API, and MCP server |
 | [ChartDB](https://github.com/chartdb/chartdb) | `yakitori-chartdb` | Developer | `8754` (HTTPS) | `amd64`, `arm64` | Browser-based ER database diagram editor with Smart Query, SQL DDL, and DBML import/export |
+| [Conatus](https://github.com/nojusmorkunas/conatus) | `yakitori-conatus` | Files | `4399` (HTTPS) | `amd64`, `arm64` | Self-hosted task manager for projects, recurring work, collaboration, iCal feeds, REST API, and MCP server |
 | [DailyHub](https://github.com/baselhusam/daily-hub) | `yakitori-daily-hub` | Files | `8771` | `amd64`, `arm64` | Personal command center for projects, tasks, and daily habits, with a built-in MCP server |
 | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) | `yakitori-deepseek-harness` | AI | `8734` | `amd64`, `arm64` | DeepSeek's open-source agent harness in your browser with local workspace storage |
 | [Doop](https://github.com/kgoedecke/doop) | `yakitori-doop` | Files | `4400` | `amd64` | Multiplayer real-time design canvas for humans and AI agents with built-in MCP |
@@ -43,5 +44,5 @@ https://github.com/Oni-giri/yakitoris-app-store
 
 ## Notes
 
-- **`manifestVersion: 2` / `2.0` apps** (`yakitori-act-ci`, `yakitori-aldine`, `yakitori-browserpier`, `yakitori-chartbrew`, `yakitori-chartdb`, `yakitori-daily-hub`, `yakitori-doop`, `yakitori-edentext`, `yakitori-glitchtip`, `yakitori-infisical`, `yakitori-itsaplan`, `yakitori-keeper`, `yakitori-maple-proxy`, `yakitori-maxun`, `yakitori-mcpspan`, `yakitori-oxynote`, `yakitori-taskhouse`, `yakitori-tirreno`) require **umbrelOS 2.0 or newer**.
+- **`manifestVersion: 2` / `2.0` apps** (`yakitori-act-ci`, `yakitori-aldine`, `yakitori-browserpier`, `yakitori-chartbrew`, `yakitori-chartdb`, `yakitori-conatus`, `yakitori-daily-hub`, `yakitori-doop`, `yakitori-edentext`, `yakitori-glitchtip`, `yakitori-infisical`, `yakitori-itsaplan`, `yakitori-keeper`, `yakitori-maple-proxy`, `yakitori-maxun`, `yakitori-mcpspan`, `yakitori-oxynote`, `yakitori-taskhouse`, `yakitori-tirreno`) require **umbrelOS 2.0 or newer**.
 - **Image pinning:** Application and infrastructure images are pinned to release tags and `@sha256:...` digests for reproducible installs and updates.
