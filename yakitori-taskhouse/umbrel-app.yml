@@ -4,9 +4,9 @@ storage:
   dataRoot: data
 category: developer
 name: Taskhouse
-version: "0.3.0-umbrel.2"
+version: "0.3.1"
 tagline: Lightweight self-hosted issue tracker with sprints, TQL search, and built-in MCP
-icon: https://raw.githubusercontent.com/spro1/taskhouse/v0.3.0/docs/images/logo.svg
+icon: https://raw.githubusercontent.com/spro1/taskhouse/v0.3.1/docs/images/logo.svg
 description: >-
   Taskhouse is a fast, lightweight, Apache-2.0 self-hosted issue tracker for
   personal projects and small teams. It includes epics, stories, tasks, bugs,
@@ -70,12 +70,8 @@ description: >-
   HTTPS. Using `tailscale serve` on port `8769` alone may not complete Umbrel's
   `:2000` login handoff for browser sessions.
 releaseNotes: >-
-  Deep infrastructure hardening for Taskhouse 0.3.0: isolates the web app and
-  PostgreSQL on an internal-only Docker network (blocking outbound webhook/OIDC
-  SSRF and neighbor-app DB access), adds a hardened nginx front door that
-  enforces POST-only Bearer-token auth on `/api/mcp` (stripping cookies) and
-  strips `Authorization` on cookie-bearing browser requests, and enables
-  `read_only`, `cap_drop: [ALL]`, `no-new-privileges`, and memory/PID caps.
+  Updates Taskhouse to 0.3.1. See what changed upstream:
+  https://github.com/spro1/taskhouse/releases/tag/v0.3.1
 developer: spro1
 website: https://github.com/spro1/taskhouse
 dependencies: []
@@ -83,9 +79,9 @@ repo: https://github.com/spro1/taskhouse
 support: https://github.com/spro1/taskhouse/issues
 port: 8769
 gallery:
-  - https://raw.githubusercontent.com/spro1/taskhouse/v0.3.0/docs/images/screenshot-board.png
-  - https://raw.githubusercontent.com/spro1/taskhouse/v0.3.0/docs/images/screenshot-dark.png
-  - https://raw.githubusercontent.com/spro1/taskhouse/v0.3.0/docs/images/screenshot-panel.png
+  - https://raw.githubusercontent.com/spro1/taskhouse/v0.3.1/docs/images/screenshot-board.png
+  - https://raw.githubusercontent.com/spro1/taskhouse/v0.3.1/docs/images/screenshot-dark.png
+  - https://raw.githubusercontent.com/spro1/taskhouse/v0.3.1/docs/images/screenshot-panel.png
 path: ""
 defaultUsername: ""
 defaultPassword: ""

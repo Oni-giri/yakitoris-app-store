@@ -1,4 +1,4 @@
-# Taskhouse 0.3.0 (nginx router, web app, and PostgreSQL 17), adapted from
+# Taskhouse 0.3.1 (nginx router, web app, and PostgreSQL 17), adapted from
 # https://github.com/spro1/taskhouse/blob/v0.3.0/docker-compose.yml for umbrelOS 2.0+:
 #   1. Network air-gap: both "web" and "db" attach ONLY to an internal: true
 #      Docker network ("backend") with zero route to umbrel_main_network, the
@@ -151,7 +151,7 @@ services:
       start_period: 15s
 
   web:
-    image: ghcr.io/spro1/taskhouse:0.3.0@sha256:3df88e7a831870809e01867db890567982ca9d04edcb5a03d113d0945b84b7a8
+    image: ghcr.io/spro1/taskhouse:0.3.1@sha256:5ab54c0865d7c9cd1f00892984c19d91a34e1f9e35350a4c265879aae40264e2
     restart: on-failure
     init: true
     stop_grace_period: 30s
