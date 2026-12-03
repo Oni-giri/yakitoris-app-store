@@ -512,6 +512,36 @@
       "reviewNotes": "Check core/ compose & env changes and nginx router /api/ingest / /mcp path rules."
     },
     {
+      "id": "yakitori-n8n",
+      "name": "n8n 3",
+      "source": {
+        "type": "github-release",
+        "repo": "n8n-io/n8n",
+        "tagPattern": "^n8n@(3\\.[0-9]+\\.[0-9]+)$"
+      },
+      "requireArm64": true,
+      "images": [
+        {
+          "repo": "n8nio/n8n",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        },
+        {
+          "repo": "n8nio/runners",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        }
+      ],
+      "watchPaths": [
+        "docker/images/n8n",
+        "docker/images/runners",
+        "packages/cli/src/modules/mcp",
+        "packages/cli/src/modules/oauth-server",
+        "packages/cli/src/public-api"
+      ],
+      "reviewNotes": "Audit any new routes under whitelisted prefixes (/api/v1, /mcp-server, /oauth, /webhook, /form) and check n8n-task-runners.json compatibility."
+    },
+    {
       "id": "yakitori-octop",
       "name": "Octop",
       "source": {

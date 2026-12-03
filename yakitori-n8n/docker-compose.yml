@@ -1,0 +1,208 @@
+# n8n 3.4.3 (main server + external JS/Python task runners + nginx guard
+# router), adapted for umbrelOS 2.0+:
+#   1. Runs n8n 3.x with external task runners (`n8nio/runners:3.4.3`, JS and
+#      Python Code nodes) instead of the deprecated in-process runner mode. The
+#      runner sidecar connects to the task broker at
+#      `http://yakitori-n8n_server_1:5679` using a per-device derived
+#      `N8N_RUNNERS_AUTH_TOKEN` and shuts idle runners down after 15s to save
+#      RAM on Raspberry Pi devices.
+#   2. A lightweight nginx router (`router`) fronts `server` with Umbrel's
+#      encoded-path guard so percent-encoded traversals (e.g.
+#      `/api/v1/..%2F..%2Frest/...` or `/webhook/..%2F..%2Frest/...`) are
+#      rejected with 400 before Express decodes them, and returns 404 on bare
+#      `/webhook`, `/form`, `/mcp` prefixes (n8n only mounts handlers on
+#      subpaths, so bare hits would otherwise fall through to the editor SPA).
+#      It forwards WebSockets (`/rest/push`), streams SSE/MCP without buffering,
+#      and allows 256 MiB uploads (above n8n's 200 MiB form-data file cap).
+#   3. Umbrel login stays on. Whitelist audit (checked against n8n@3.4.3
+#      `abstract-server.ts`, `mcp.controller.ts`, `oauth.controller.ts`, and
+#      `public-api/`):
+#      - `/webhook`, `/webhook/*`, `/webhook-test`, `/webhook-test/*`,
+#        `/webhook-waiting`, `/webhook-waiting/*`, `/form`, `/form/*`,
+#        `/form-test`, `/form-test/*`, `/form-waiting`, `/form-waiting/*`:
+#        external webhook callers and form respondents; each workflow/form
+#        configures its own URL and optional authentication on the node.
+#      - `/mcp`, `/mcp/*`, `/mcp-test`, `/mcp-test/*`: workflow MCP Server
+#        Trigger nodes; configured per workflow with their own path and auth.
+#      - `/mcp-server/http`: instance-level MCP Streamable HTTP endpoint;
+#        disabled by default until enabled in Settings, and every GET/POST
+#        enforces OAuth2 Bearer JWT or MCP API key authentication via
+#        `McpServerMiddlewareService` (HEAD returns 401 discovery metadata).
+#      - `/.well-known/oauth-protected-resource`, `/.well-known/oauth-protected-resource/*`,
+#        `/.well-known/oauth-authorization-server`, `/.well-known/oauth-authorization-server/*`:
+#        read-only RFC 9728 / RFC 8414 discovery metadata for MCP OAuth clients.
+#      - `/oauth/register`, `/oauth/token`, `/oauth/revoke`,
+#        `/mcp-oauth/register`, `/mcp-oauth/token`, `/mcp-oauth/revoke`:
+#        RFC 7591 client registration (grants no access without interactive user
+#        consent) and token exchange/revocation checking client/grant secrets.
+#        `/oauth/authorize`, `/mcp-oauth/authorize`, `/rest/consent/*`,
+#        `/rest/*`, owner setup, and the editor UI all remain behind Umbrel
+#        login.
+#      - `/api/v1`, `/api/v1/*`: Public REST API; every controller runs
+#        `PublicApiControllerRegistry.createAuthMiddleware` (requires a valid
+#        `X-N8N-API-KEY` or user session). `/api/v1/openapi.yml` and
+#        `/api/v1/docs` serve only static OpenAPI documentation.
+#   4. Canonical URLs (`N8N_EDITOR_BASE_URL` and `N8N_WEBHOOK_URL`) are derived
+#      from `DEVICE_DOMAIN_NAME` and port 8779 in `exports.sh`, and both are
+#      overridable in Umbrel app settings. `N8N_SECURE_COOKIE` is set to false
+#      so logins also work over plain-HTTP LAN IP or Tor while the Umbrel
+#      dashboard launches over HTTPS (`requiresHttps: true`).
+#   5. SQLite state, settings, and credentials persist under
+#      `APP_DATA_DIR/data/n8n` (`/home/node/.n8n`), and local Read/Write File
+#      node files persist under `APP_DATA_DIR/data/files`
+#      (`/home/node/.n8n-files`). `N8N_ENCRYPTION_KEY` is derived per device in
+#      `exports.sh` so credentials survive reinstalls and backups cleanly.
+#   6. `N8N_MCP_SERVER_RATE_LIMIT` is disabled (`0`) because Umbrel's gateway
+#      sets `X-Forwarded-For` to `127.0.0.1` for every caller, which would make
+#      per-IP rate limiting global across all MCP clients.
+#   7. Diagnostics/telemetry, version update banners, hiring banners, and
+#      personalization prompts are disabled. All images are pinned to release
+#      tags and multi-arch (`amd64` + `arm64`) index digests.
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: yakitori-n8n_router_1
+      APP_PORT: 80
+      # External webhooks, forms, workflow MCP triggers, instance MCP + OAuth
+      # discovery/token exchange, and the API-key-authenticated Public REST API.
+      # UI, /rest/*, owner setup, and OAuth authorize/consent stay behind Umbrel login.
+      PROXY_AUTH_WHITELIST: "/webhook,/webhook/*,/webhook-test,/webhook-test/*,/webhook-waiting,/webhook-waiting/*,/form,/form/*,/form-test,/form-test/*,/form-waiting,/form-waiting/*,/mcp,/mcp/*,/mcp-test,/mcp-test/*,/mcp-server/http,/.well-known/oauth-protected-resource,/.well-known/oauth-protected-resource/*,/.well-known/oauth-authorization-server,/.well-known/oauth-authorization-server/*,/oauth/register,/oauth/token,/oauth/revoke,/mcp-oauth/register,/mcp-oauth/token,/mcp-oauth/revoke,/api/v1,/api/v1/*"
+
+  router:
+    image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    restart: on-failure
+    stop_grace_period: 30s
+    depends_on:
+      server:
+        condition: service_healthy
+    entrypoint:
+      - /bin/sh
+      - -c
+      - printf '%s' "$$NGINX_CONF" > /etc/nginx/conf.d/default.conf && exec /docker-entrypoint.sh nginx -g 'daemon off;'
+    environment:
+      NGINX_CONF: |
+        map $$http_upgrade $$connection_upgrade {
+            default upgrade;
+            ""      close;
+        }
+
+        map $$http_x_forwarded_proto $$n8n_proto {
+            https   https;
+            default http;
+        }
+
+        server {
+            listen 80 default_server;
+            server_name _;
+
+            # Above n8n's 200 MiB N8N_FORMDATA_FILE_SIZE_MAX default.
+            client_max_body_size 256m;
+            absolute_redirect off;
+            port_in_redirect off;
+
+            # Umbrel's gateway authorizes the raw path; nginx and most apps
+            # decode it first. Refuse requests that read differently once
+            # decoded: encoded unreserved characters (%61 for "a" slips past
+            # PROXY_AUTH_BLACKLIST) and dot segments next to an encoded / or \
+            # (/mcp/..%2Fadmin leaves a whitelisted prefix).
+            if ($$request_uri ~* "^[^?]*(%(2d|2e|3[0-9]|4[1-9a-f]|5[0-9af]|6[1-9a-f]|7[0-9ae])|(/|%2f|%5c)\.\.?(%2f|%5c)|(%2f|%5c)\.\.?(/|\?|$$))") {
+                return 400;
+            }
+
+            resolver 127.0.0.11 valid=30s ipv6=off;
+            set $$n8n yakitori-n8n_server_1:5678;
+
+            location = /_router_health {
+                access_log off;
+                default_type text/plain;
+                return 200 "ok\n";
+            }
+
+            # n8n mounts webhook, form, and workflow MCP triggers on subpaths
+            # only (`/*path`); return 404 at the bare prefix so unauthenticated
+            # requests never fall through to the editor SPA (`index.html`).
+            location ~* ^/(webhook|webhook-test|webhook-waiting|form|form-test|form-waiting|mcp|mcp-test)/?$$ {
+                return 404;
+            }
+
+            location / {
+                proxy_set_header Host $$http_host;
+                proxy_set_header X-Real-IP $$remote_addr;
+                proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $$n8n_proto;
+                proxy_set_header X-Forwarded-Host $$http_host;
+                proxy_http_version 1.1;
+                proxy_set_header Upgrade $$http_upgrade;
+                proxy_set_header Connection $$connection_upgrade;
+                proxy_buffering off;
+                proxy_request_buffering off;
+                proxy_read_timeout 3600s;
+                proxy_send_timeout 3600s;
+                proxy_pass http://$$n8n;
+            }
+        }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/_router_health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  server:
+    image: n8nio/n8n:3.4.3@sha256:ea94f42e49abeab5071e578052090c82d408d7aa993552b037a768f28d3f61b3
+    restart: on-failure
+    stop_grace_period: 1m
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ${APP_DATA_DIR}/data/n8n:/home/node/.n8n
+      - ${APP_DATA_DIR}/data/files:/home/node/.n8n-files
+    environment:
+      N8N_HOST: ${APP_N8N_HOST}
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: https
+      N8N_EDITOR_BASE_URL: ${APP_N8N_URL}
+      N8N_WEBHOOK_URL: ${APP_N8N_URL}
+      GENERIC_TIMEZONE: UTC
+      N8N_ENCRYPTION_KEY: ${APP_N8N_ENCRYPTION_KEY}
+      N8N_SECURE_COOKIE: "false"
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_PROXY_HOPS: "2"
+      N8N_RUNNERS_MODE: external
+      N8N_RUNNERS_BROKER_LISTEN_ADDRESS: "0.0.0.0"
+      N8N_RUNNERS_AUTH_TOKEN: ${APP_N8N_RUNNERS_AUTH_TOKEN}
+      N8N_MCP_SERVER_RATE_LIMIT: "0"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_HIRING_BANNER_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5678/healthz/readiness').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
+
+  runners:
+    image: n8nio/runners:3.4.3@sha256:93376b4c3c73bcf154d77cd141bacb67ed094069e64f35f36ecc90575e20cd70
+    restart: on-failure
+    stop_grace_period: 1m
+    depends_on:
+      server:
+        condition: service_healthy
+    cap_drop:
+      - ALL
+    # yakitori-allow: access.security_opt hardening only (no-new-privileges:true drops privilege escalation)
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      N8N_RUNNERS_TASK_BROKER_URI: http://yakitori-n8n_server_1:5679
+      N8N_RUNNERS_AUTH_TOKEN: ${APP_N8N_RUNNERS_AUTH_TOKEN}
+      GENERIC_TIMEZONE: UTC
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5680/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s

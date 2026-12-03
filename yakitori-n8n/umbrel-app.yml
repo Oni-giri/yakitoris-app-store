@@ -1,0 +1,97 @@
+manifestVersion: 2.0
+id: yakitori-n8n
+storage:
+  dataRoot: data
+category: automation
+name: n8n 3
+version: "3.4.3"
+tagline: Workflow automation (v3) with external JS/Python runners and MCP
+icon: https://raw.githubusercontent.com/Oni-giri/yakitoris-app-store/master/yakitori-n8n/icon.svg
+description: >-
+  n8n is a fair-code workflow automation platform that connects APIs, AI
+  agents, databases, and self-hosted services through a visual node editor and
+  custom JavaScript or Python code.
+
+
+  This package runs n8n 3.4.3 alongside its official external task-runner
+  sidecar (`n8nio/runners`) for isolated JavaScript and Python Code nodes, plus
+  an nginx guard router in front of the server. Database state, credentials, and
+  Read/Write File node storage persist under `data/`, with a per-device
+  encryption key and runner token derived by Umbrel. It uses port 8779 so it can
+  run side by side with the official Umbrel store's n8n 2.x package while you
+  migrate workflows.
+
+
+  🛠️ SET-UP INSTRUCTIONS
+
+
+  Open n8n 3 and create the owner account on first launch. To move workflows
+  from an existing n8n 2.x instance, export them as JSON from v2 and import them
+  here after replacing any legacy nodes removed in v3 (such as Function,
+  Function Item, Cron, or Interval).
+
+
+  🤖 AI ASSISTANTS
+
+
+  Enable **Settings → Instance-level MCP** to expose your workflows to MCP
+  clients at `https://<device>.local:8779/mcp-server/http` using OAuth2 or an
+  MCP access token. You can also expose individual workflows via MCP Server
+  Trigger nodes (`/mcp/...`) or call the Public REST API at `/api/v1` with an
+  API key from **Settings → n8n API**. Only clients on your local network or
+  tailnet can reach `.local` or LAN addresses.
+
+
+  ⚠️ GOOD TO KNOW
+
+
+  umbrelOS 2.0 or newer is required. The editor UI, `/rest/*`, owner setup, and
+  OAuth authorize/consent pages stay behind Umbrel's login. Only webhooks
+  (`/webhook`, `/webhook-test`, `/webhook-waiting`), forms (`/form`,
+  `/form-test`, `/form-waiting`), workflow MCP triggers (`/mcp`, `/mcp-test`),
+  the instance MCP server (`/mcp-server/http` plus OAuth discovery,
+  registration, token, and revoke endpoints), and the Public REST API
+  (`/api/v1`) bypass Umbrel login; n8n authenticates the instance MCP server and
+  REST API itself, while webhook, form, and workflow MCP nodes use whatever auth
+  you configure on each trigger. The external task-runner container drops all
+  Linux capabilities and enforces `no-new-privileges`.
+releaseNotes: >-
+  Initial Umbrel package of n8n 3.4.3 (amd64 and arm64), bundled with the
+  official external JS/Python task runners (`n8nio/runners:3.4.3`), nginx
+  encoded-path guard, derived encryption key, and instance-level MCP + Public
+  REST API support on port 8779.
+developer: n8n
+website: https://n8n.io
+dependencies: []
+repo: https://github.com/n8n-io/n8n
+support: https://docs.n8n.io/
+port: 8779
+requiresHttps: true
+gallery:
+  - https://raw.githubusercontent.com/n8n-io/n8n/n8n%403.4.3/assets/n8n-screenshot.png
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+environment:
+  - name: GENERIC_TIMEZONE
+    default: "UTC"
+    services:
+      - server
+      - runners
+    note: >-
+      IANA time zone used by Schedule triggers and Code nodes, such as
+      America/New_York or Europe/London.
+  - name: N8N_EDITOR_BASE_URL
+    services:
+      - server
+    note: >-
+      Canonical browser and MCP base URL. Leave unset for
+      https://<device>.local:8779, or set a Tailscale or reverse-proxy URL.
+  - name: N8N_WEBHOOK_URL
+    services:
+      - server
+    note: >-
+      Base URL shown for Webhook and Form triggers. Leave unset for
+      https://<device>.local:8779, or set a public HTTPS tunnel URL.
+submitter: Yakitori
+submission: https://github.com/Oni-giri/yakitoris-app-store
