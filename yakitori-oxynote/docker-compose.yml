@@ -144,6 +144,7 @@ services:
   proxy:
     image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
     restart: on-failure
+    stop_grace_period: 30s
     depends_on:
       web:
         condition: service_healthy
@@ -152,12 +153,34 @@ services:
       - -c
       - |
         set -eu
-        canon="$${OXYNOTE_PUBLIC_URL%/}"
+        default_canon="$${OXYNOTE_DEFAULT_PUBLIC_URL%/}"
+        raw="$${OXYNOTE_PUBLIC_URL:-$$default_canon}"
+        while [ "$${raw%/}" != "$$raw" ]; do raw="$${raw%/}"; done
+        if printf '%s\n' "$$raw" | grep -Eq '^https?://(\[[0-9A-Fa-f:]+\]|[A-Za-z0-9.-]+)(:[0-9]+)?$$'; then
+          canon="$$raw"
+        else
+          echo "oxynote proxy: invalid OXYNOTE_PUBLIC_URL '$$raw', falling back to $$default_canon" >&2
+          canon="$$default_canon"
+        fi
         canon_host="$${canon#*://}"
+        # Record https:// override hosts (e.g. tailscale serve or external TLS)
+        # so nginx treats them as HTTPS even when Umbrel sees plain HTTP.
+        hosts=/etc/nginx/oxynote-https-hosts.conf
+        : > "$$hosts"
+        if [ "$$canon" != "$$default_canon" ]; then
+          case "$$canon" in
+            https://*)
+              override_host="$${canon#https://}"
+              override_host="$${override_host%:443}"
+              printf '"%s" 1;\n' "$$override_host" >> "$$hosts"
+              ;;
+          esac
+        fi
         printf '%s\n' "$$NGINX_TEMPLATE" | sed -e "s#__CANON__#$$canon#g" -e "s#__CANON_HOST__#$$canon_host#g" > /etc/nginx/conf.d/default.conf
         exec /docker-entrypoint.sh nginx -g 'daemon off;'
     environment:
       OXYNOTE_PUBLIC_URL: ${APP_OXYNOTE_PUBLIC_URL}
+      OXYNOTE_DEFAULT_PUBLIC_URL: ${APP_OXYNOTE_PUBLIC_URL}
       NGINX_TEMPLATE: |
         # Rendered at container start: the placeholders below are filled with
         # OXYNOTE_PUBLIC_URL (the canonical origin) and its host[:port].
@@ -167,18 +190,25 @@ services:
         # Umbrel answers on (.local, LAN IP, Tailscale IP, tailscale serve):
         #   - the Nuxt runtime config in HTML points the browser at the address it
         #     is actually on (https/wss),
-        #   - a same-origin Origin/Referer (its host equals the request's Host) is
-        #     presented to Oxynote as the canonical origin; a cross-site Origin is
-        #     passed through unchanged, so Oxynote still rejects it,
+        #   - a same-origin Origin/Referer (matching scheme + host[:port]) is
+        #     presented to Oxynote as the canonical origin; cross-site and
+        #     cross-scheme Origins pass through unchanged so Oxynote rejects them,
         #   - session cookies become host-only (an empty Domain attribute is ignored
         #     by browsers, RFC 6265 5.2.3) instead of Domain=<canonical host>,
         #   - absolute redirects to the canonical origin follow the current address.
         # Plain-HTTP page loads are sent to HTTPS (Oxynote's session cookies are
         # Secure); API and MCP requests keep working over plain HTTP.
 
-        map $$http_x_forwarded_proto $$client_scheme {
-            default $$http_x_forwarded_proto;
-            ""      http;
+        map $$http_host $$oxynote_https_host {
+            default 0;
+            ~*\.ts\.net$$ 1;
+            include /etc/nginx/oxynote-https-hosts.conf;
+        }
+
+        map "$$http_x_forwarded_proto|$$oxynote_https_host" $$client_scheme {
+            "~^https\|" https;
+            "~\|1$$"    https;
+            default     http;
         }
 
         map $$client_scheme $$client_ws_scheme {
@@ -191,9 +221,10 @@ services:
             ""      close;
         }
 
-        map $$origin_rewritten $$client_acao {
-            "1"     $$http_origin;
-            default $$upstream_http_access_control_allow_origin;
+        # Only rewrite Access-Control-Allow-Origin when upstream actually sent one.
+        map "$$origin_rewritten|$$upstream_http_access_control_allow_origin" $$client_acao {
+            "~^1\|.+" $$http_origin;
+            default   $$upstream_http_access_control_allow_origin;
         }
 
         # sub_filter only sees uncompressed bodies; only HTML needs rewriting.
@@ -204,6 +235,15 @@ services:
 
         server {
             listen 80;
+
+            # Umbrel's gateway authorizes the raw path; nginx and most apps
+            # decode it first. Refuse requests that read differently once
+            # decoded: encoded unreserved characters (%61 for "a" slips past
+            # PROXY_AUTH_BLACKLIST) and dot segments next to an encoded / or \
+            # (/mcp/..%2Fadmin leaves a whitelisted prefix).
+            if ($$request_uri ~* "^[^?]*(%(2d|2e|3[0-9]|4[1-9a-f]|5[0-9af]|6[1-9a-f]|7[0-9ae])|(/|%2f|%5c)\.\.?(%2f|%5c)|(%2f|%5c)\.\.?(/|\?|$$))") {
+                return 400;
+            }
 
             # Re-resolve the app container so a restart with a new IP is followed.
             resolver 127.0.0.11 valid=10s ipv6=off;
@@ -234,20 +274,22 @@ services:
 
                 set $$origin_out $$http_origin;
                 set $$origin_rewritten "";
-                set $$origin_check "$$http_host|$$http_origin";
-                if ($$origin_check ~* "^([^|]+)\|https?://\1$$") {
+                set $$origin_check "$$client_scheme://$$http_host|$$http_origin";
+                if ($$origin_check ~* "^([^|]+)\|\1$$") {
                     set $$origin_out "__CANON__";
                     set $$origin_rewritten 1;
                 }
                 set $$referer_out $$http_referer;
-                set $$referer_check "$$http_host|$$http_referer";
-                if ($$referer_check ~* "^([^|]+)\|https?://\1(/.*)?$$") {
+                set $$referer_check "$$client_scheme://$$http_host|$$http_referer";
+                if ($$referer_check ~* "^([^|]+)\|\1(/.*)?$$") {
                     set $$referer_out "__CANON__$$2";
                 }
 
                 proxy_set_header Host $$http_host;
                 proxy_set_header Origin $$origin_out;
                 proxy_set_header Referer $$referer_out;
+                proxy_set_header X-Real-IP $$remote_addr;
+                proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
                 proxy_set_header X-Forwarded-Proto $$client_scheme;
                 proxy_set_header X-Forwarded-Host $$http_host;
                 proxy_set_header Upgrade $$http_upgrade;
@@ -257,6 +299,7 @@ services:
                 proxy_hide_header Access-Control-Allow-Origin;
                 add_header Access-Control-Allow-Origin $$client_acao always;
                 proxy_redirect __CANON__/ $$client_scheme://$$http_host/;
+                proxy_redirect __CANON__ $$client_scheme://$$http_host;
                 proxy_cookie_domain ~.+ "";
 
                 sub_filter_once off;
