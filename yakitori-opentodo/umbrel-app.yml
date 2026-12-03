@@ -1,0 +1,148 @@
+manifestVersion: 2.0
+id: yakitori-opentodo
+storage:
+  dataRoot: data
+category: files
+name: OpenTodo
+version: "1.11.0"
+tagline: Local-first self-hosted task manager with CalDAV, REST API, and MCP
+icon: https://raw.githubusercontent.com/OpenTodoApp/OpenTodo/v1.11.0/brand/svg/mark-colour-square.svg
+description: >-
+  OpenTodo is an open-source, local-first task manager you host yourself. Plan
+  your day, organise projects as lists, boards, or timelines, set recurring
+  tasks and reminders, share lists with family or teammates, and sync across
+  devices—with offline-first PWA support, end-to-end encryption, passkeys,
+  habits, notes, and import from Todoist, Notion, and ICS.
+
+
+  This package runs OpenTodo's single static Go server and embedded web app
+  with SQLite storage under `data/opentodo`, zero external dependencies, and no
+  telemetry.
+
+
+  🛠️ SET-UP INSTRUCTIONS
+
+
+  1. Open OpenTodo over https:// right after installing.
+
+
+  2. Create the first account—it automatically becomes the server owner. When
+  asked for the **Setup token**, paste this app's password (shown by umbrelOS).
+  New sign-ups are disabled afterwards (`OPENTODO_ALLOW_SIGNUP=false`); invite
+  other people from Settings or toggle sign-ups on in app settings.
+
+
+  3. Optional: enable **CalDAV** under **Settings → Integrations → Calendar
+  apps** (create an app password for Apple Reminders, Thunderbird, or DAVx⁵),
+  and enable **MCP** under **Settings → Integrations → AI assistants**.
+
+
+  🤖 AI ASSISTANTS
+
+
+  Once enabled in Settings, point MCP clients on your network (or tailnet) at
+  `https://<device>.local:8774/mcp` using a scoped read-only or `agent` API
+  token from **Settings → Integrations → AI assistants** (or OAuth 2.1).
+  REST API clients and the `ot` CLI use `https://<device>.local:8774/api/v1`,
+  and CalDAV clients use `https://<device>.local:8774/dav/`. Plain `http://`
+  works on the same port for local CLI/agent clients that do not trust Umbrel's
+  local CA.
+
+
+  Other apps on this Umbrel can connect internally at
+  `http://yakitori-opentodo_web_1:8080/mcp` or `/api/v1`.
+
+
+  ⚠️ GOOD TO KNOW
+
+
+  umbrelOS 2.0 or newer is required. The web UI (including the OAuth consent
+  screen), `/oauth/authorize`, and account registration
+  (`/api/v1/auth/register`) stay behind Umbrel's login, and first-run owner
+  creation also requires Umbrel's shown App Password (`OPENTODO_SETUP_TOKEN`).
+  `/api/v1/*`, `/dav/*`, `/.well-known/caldav*`, `/feeds/*`, `/mcp*`, and MCP
+  OAuth discovery/token endpoints bypass Umbrel's login so CLI tools, calendar
+  apps, and AI assistants can connect directly; OpenTodo authenticates every
+  data route itself (only `/api/v1/health`, `/api/v1/openapi.json`, and
+  `/api/v1/auth/status` return public metadata, and `/mcp` and `/dav` return
+  404 until you turn them on). Passkeys require setting `OPENTODO_BASE_URL` to
+  a fixed `https://` origin in settings (which also restricts browser writes to
+  that single host). Because Umbrel's gateway forwards every LAN client as
+  `127.0.0.1`, OpenTodo's per-IP rate limits (login, CalDAV, MCP, OAuth
+  registration) and the 20-stream live-sync cap are shared across your network.
+  Cloud MCP connectors cannot reach a `.local` or LAN address—use your tailnet
+  or a reverse proxy (and set `OPENTODO_BASE_URL` in settings) for remote
+  access. Back up `data/opentodo` to preserve your SQLite database,
+  attachments, and keys.
+releaseNotes: >-
+  Initial Umbrel package of OpenTodo 1.11.0 (amd64 and arm64), with SQLite
+  storage, HTTPS support for PWA/E2EE (plus passkeys when OPENTODO_BASE_URL is
+  set), setup-token protected owner bootstrap, CalDAV, REST API, and the
+  built-in MCP server with OAuth 2.1 discovery.
+developer: OpenTodo
+website: https://open-todo.app
+dependencies: []
+repo: https://github.com/OpenTodoApp/OpenTodo
+support: https://github.com/OpenTodoApp/OpenTodo/issues
+port: 8774
+requiresHttps: true
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+deterministicPassword: true
+environment:
+  - name: OPENTODO_BASE_URL
+    services:
+      - web
+    note: >-
+      Public https origin (e.g. https://todo.example.com or
+      https://<device>.local:8774). Required for passkeys; locks browser writes
+      to that host. Leave unset for multi-host access (.local, LAN IP,
+      Tailscale).
+  - name: OPENTODO_ALLOW_SIGNUP
+    default: "false"
+    options: ["false", "true"]
+    services:
+      - web
+    note: >-
+      Allow additional accounts to sign up after the owner account is created.
+      Keep false to use owner invitations only.
+  - name: OPENTODO_MCP
+    options: ["true", "false"]
+    services:
+      - web
+    note: >-
+      First-start preset for the /mcp AI assistant endpoint (afterwards the
+      toggle in Settings wins).
+  - name: OPENTODO_CALDAV
+    options: ["true", "false"]
+    services:
+      - web
+    note: >-
+      First-start preset for the /dav/ CalDAV endpoint (afterwards the toggle
+      in Settings wins).
+  - name: OPENTODO_WEBHOOKS_ALLOW_PRIVATE
+    options: ["true", "false"]
+    services:
+      - web
+    note: >-
+      First-start preset allowing webhooks to target LAN/private hosts such as
+      Home Assistant or n8n.
+  - name: OPENTODO_PUSH
+    default: "on"
+    options: ["on", "off"]
+    services:
+      - web
+    note: >-
+      Set to "off" to disable Web Push reminder delivery completely so the
+      server never contacts external push services.
+  - name: OPENTODO_LOG_LEVEL
+    default: "info"
+    options: ["debug", "info", "warn", "error"]
+    services:
+      - web
+    note: >-
+      Container log verbosity.
+submitter: Yakitori
+submission: https://github.com/Oni-giri/yakitoris-app-store

@@ -1,0 +1,75 @@
+# OpenTodo 1.11.0 (single static Go binary + embedded web app + SQLite),
+# adapted for umbrelOS 2.0+:
+#   1. Single-container SQLite storage persists under
+#      APP_DATA_DIR/data/opentodo:/data. Upstream uses distroless nonroot
+#      (uid 65532); running as user 1000:1000 with HOME=/tmp lets the static Go
+#      binary write directly to Umbrel's 1000:1000 bind mounts.
+#   2. OPENTODO_BASE_URL is left empty by default so OpenTodo infers its origin
+#      from Host and X-Forwarded-Proto (it trusts private proxy ranges including
+#      10.21.0.0/16 by default) across .local, LAN IP, and Tailscale; users can
+#      override it in Settings when serving behind an external domain/tunnel.
+#   3. Whitelist audit (machine-to-machine endpoints bypass Umbrel login; web UI,
+#      first-run owner registration, and OAuth authorize stay behind it):
+#      - /api/v1,/api/v1/* (with /api/v1/auth/register blacklisted AND
+#        OPENTODO_SETUP_TOKEN=${APP_PASSWORD}): called by the ot CLI, mobile
+#        apps, Obsidian plugin, browser extension, and scripts. Authenticated
+#        by OpenTodo Bearer API tokens or sessions (only health, openapi.json,
+#        and auth/status return public metadata; /api/v1/public/{token} and
+#        /api/v1/pages/{token} use unguessable per-link secrets). Setting
+#        OPENTODO_SETUP_TOKEN guards first-run owner claim inside OpenTodo
+#        itself against any gateway blacklist/percent-encoding bypass and also
+#        avoids setupCodeForHost prompts over Tailscale MagicDNS or Tor.
+#      - /dav,/dav/*,/.well-known/caldav,/.well-known/caldav/*: called by CalDAV
+#        clients (Apple Reminders, Thunderbird, DAVx5). Returns 404 until enabled
+#        by the owner; authenticated by email + dedicated otap_* app passwords.
+#      - /feeds,/feeds/*: called by calendar apps subscribing to
+#        /feeds/{secret}/tasks.ics, authenticated by the per-user secret token.
+#      - /mcp,/mcp/* plus OAuth 2.1 discovery/registration/token/revocation
+#        (/.well-known/oauth-protected-resource*, /.well-known/oauth-authorization-server*,
+#        /oauth/register, /oauth/token, /oauth/revoke): called by AI assistants.
+#        Returns 404 until enabled by the owner; authenticated by scoped Bearer
+#        tokens or OAuth 2.1 access tokens. /oauth/authorize and the web UI
+#        consent screen stay behind Umbrel login.
+#      - Everything else (/, /public/*, /t/*, /n/*, /routine-emails/*,
+#        /app/sign-in, /healthz) stays behind Umbrel login.
+#   4. PROXY_TIMEOUT is left unset so live sync streams (/api/v1/sync/events)
+#      and MCP calls are not cut off by the gateway.
+#   5. Built-in healthcheck (/opentodo healthcheck) probes 127.0.0.1:8080/healthz
+#      with a Pi-friendly 30s start_period; stop_grace_period is 1m.
+#   6. Image is pinned to the 1.11.0 release tag and multi-arch (amd64 + arm64)
+#      index digest. OpenTodo sends no telemetry.
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: yakitori-opentodo_web_1
+      APP_PORT: 8080
+      # Exact path plus /* for each prefix: /x/* does not match /x itself.
+      PROXY_AUTH_WHITELIST: "/api/v1,/api/v1/*,/dav,/dav/*,/.well-known/caldav,/.well-known/caldav/*,/feeds,/feeds/*,/mcp,/mcp/*,/.well-known/oauth-protected-resource,/.well-known/oauth-protected-resource/*,/.well-known/oauth-authorization-server,/.well-known/oauth-authorization-server/*,/oauth/register,/oauth/token,/oauth/revoke"
+      # Keep first-run owner claim and account registration behind Umbrel login.
+      PROXY_AUTH_BLACKLIST: "/api/v1/auth/register,/api/v1/auth/register/*"
+
+  web:
+    image: ghcr.io/opentodoapp/opentodo:1.11.0@sha256:d491e2b321242c776b69d32d635938dfeb87eb20bf779d9cf1f2246ebf41a404
+    restart: on-failure
+    stop_grace_period: 1m
+    user: "1000:1000"
+    environment:
+      HOME: /tmp
+      OPENTODO_ADDR: ":8080"
+      OPENTODO_DATA_DIR: /data
+      # Require Umbrel's deterministic App Password to claim the first (owner)
+      # account, preventing unauthenticated LAN takeover even if a client
+      # bypasses PROXY_AUTH_BLACKLIST via percent-encoding. Ignored after setup.
+      OPENTODO_SETUP_TOKEN: ${APP_PASSWORD}
+      OPENTODO_ALLOW_SIGNUP: "false"
+      OPENTODO_LOG_LEVEL: info
+    volumes:
+      - ${APP_DATA_DIR}/data/opentodo:/data
+    healthcheck:
+      # Built-in probe dials http://127.0.0.1:8080/healthz (distroless has no curl).
+      test: ["CMD", "/opentodo", "healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s

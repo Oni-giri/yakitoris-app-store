@@ -39,6 +39,7 @@ https://github.com/Oni-giri/yakitoris-app-store
 | [Maxun](https://github.com/getmaxun/maxun) | `yakitori-maxun` | Developer | `8767` (HTTPS) | `amd64`, `arm64` | No-code and AI web scraping, crawling, and extraction robots with a REST API, SDKs, and MCP server |
 | [mcpspan](https://github.com/mcpspan/mcpspan) | `yakitori-mcpspan` | Developer | `6270` (HTTPS) | `amd64`, `arm64` | Self-hosted analytics for MCP servers: tool calls by client, latency, failures, sessions, releases, alerts, and a read-only MCP server |
 | [Octop](https://github.com/TencentCloud/Octop) | `yakitori-octop` | AI | `8105` | `amd64`, `arm64` | Multi-user, multi-agent AI assistant with web dashboard, IM channels, RAG, and cron |
+| [OpenTodo](https://github.com/OpenTodoApp/OpenTodo) | `yakitori-opentodo` | Files | `8774` (HTTPS) | `amd64`, `arm64` | Local-first self-hosted task manager with SQLite, CalDAV, REST API, E2EE, and built-in MCP |
 | [Oxynote](https://github.com/oxynote/oxynote) | `yakitori-oxynote` | Developer | `8766` (HTTPS) | `amd64`, `arm64` | Engineering wiki with live Prometheus/Loki/SQL charts and logs, reviewable page drafts, and MCP for agents |
 | [Taskhouse](https://github.com/spro1/taskhouse) | `yakitori-taskhouse` | Developer | `8769` | `amd64`, `arm64` | Lightweight self-hosted issue tracker with sprints, TQL search, workflows, REST API, and built-in MCP server |
 | [tirreno](https://github.com/tirrenotechnologies/tirreno) | `yakitori-tirreno` | Developer | `8585` | `amd64`, `arm64` | In-application security: event ingest over an API key, risk scoring, review queue, and audit trail |
@@ -46,5 +47,5 @@ https://github.com/Oni-giri/yakitoris-app-store
 
 ## Notes
 
-- **`manifestVersion: 2` / `2.0` apps** (`yakitori-act-ci`, `yakitori-aldine`, `yakitori-browserpier`, `yakitori-chartbrew`, `yakitori-chartdb`, `yakitori-conatus`, `yakitori-daily-hub`, `yakitori-doop`, `yakitori-edentext`, `yakitori-glitchtip`, `yakitori-gomodel`, `yakitori-infisical`, `yakitori-itsaplan`, `yakitori-keeper`, `yakitori-maple-proxy`, `yakitori-maxun`, `yakitori-mcpspan`, `yakitori-oxynote`, `yakitori-taskhouse`, `yakitori-tirreno`, `yakitori-wuflow`) require **umbrelOS 2.0 or newer**.
+- **`manifestVersion: 2` / `2.0` apps** (`yakitori-act-ci`, `yakitori-aldine`, `yakitori-browserpier`, `yakitori-chartbrew`, `yakitori-chartdb`, `yakitori-conatus`, `yakitori-daily-hub`, `yakitori-doop`, `yakitori-edentext`, `yakitori-glitchtip`, `yakitori-gomodel`, `yakitori-infisical`, `yakitori-itsaplan`, `yakitori-keeper`, `yakitori-maple-proxy`, `yakitori-maxun`, `yakitori-mcpspan`, `yakitori-opentodo`, `yakitori-oxynote`, `yakitori-taskhouse`, `yakitori-tirreno`, `yakitori-wuflow`) require **umbrelOS 2.0 or newer**.
 - **Image pinning:** Application and infrastructure images are pinned to release tags and `@sha256:...` digests for reproducible installs and updates.
