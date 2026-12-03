@@ -1,0 +1,111 @@
+# GoModel 0.2.8 (gateway + embedded dashboard, SQLite storage, Valkey cache),
+# adapted for umbrelOS 2.0+:
+#   1. Single-node SQLite backend (STORAGE_TYPE=sqlite) persists under
+#      APP_DATA_DIR/data/gomodel (gomodel.db and media/); re-creatable model
+#      metadata cache lives under APP_DATA_DIR/data/cache, and ephemeral runtime
+#      files (gomodel.pid) stay in /tmp.
+#   2. Upstream uses gcr.io/distroless/static-debian12:nonroot (uid 65532, no
+#      shell or chown). Running web as 1000:1000 with HOME=/tmp and explicit
+#      paths lets it write directly to Umbrel's 1000:1000 bind mounts.
+#   3. Master key is wired to APP_PASSWORD (deterministicPassword: true) so the
+#      gateway never boots in unauthenticated UNSAFE MODE. Encryption at rest is
+#      enabled with a per-device key derived in exports.sh.
+#   4. Valkey 9.2 runs as a password-protected, memory-capped (128 MB allkeys-lru,
+#      no disk persistence) sidecar addressed as yakitori-gomodel_valkey_1 to
+#      power exact-match response caching and model-registry caching.
+#   5. Whitelist audit (/v1, /p, /mcp bypass Umbrel login; /admin/* stays behind it):
+#      - Callers: OpenAI/Anthropic SDKs, coding agents, Realtime WebSockets, and
+#        MCP clients that cannot hold an Umbrel login cookie.
+#      - Auth: NewAuthMiddleware runs globally before routing. With
+#        GOMODEL_MASTER_KEY set, zero routes under /v1/*, /p/*, or /mcp/* skip
+#        authentication; every request (including 404s) must present a valid
+#        Bearer or x-api-key credential.
+#      - Surface: inference, audio/images, files, batches, conversations,
+#        /v1/usage, provider passthrough, and MCP only. No sign-up, admin
+#        bootstrap, password reset, or catch-all actions exist under these
+#        prefixes. /admin/* (including /admin/dashboard, /admin/live/logs, and
+#        /admin/mcp-oauth/callback), /health*, /version, and /metrics stay behind
+#        Umbrel login.
+#      - Narrower: GoModel's public API spans many /v1/*, /p/:provider/*, and
+#        /mcp/:server endpoints, all gated by the same global auth middleware.
+#   6. Outbound update-check beacon (GOMODEL_VERSION_CHECK_ENABLED) is disabled.
+#   7. PROXY_TIMEOUT is left unset so long LLM streams, SSE live logs, Realtime
+#      WebSockets, and MCP streams are not cut off by the gateway.
+#   8. stop_grace_period is 1m to cover GoModel's 30 s shutdown drain and flush.
+#   9. All images are pinned to release tags and multi-arch (amd64 + arm64)
+#      index digests.
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: yakitori-gomodel_web_1
+      APP_PORT: 8080
+      # Exact path plus /* for each: /x/* does not match /x itself.
+      PROXY_AUTH_WHITELIST: "/v1,/v1/*,/p,/p/*,/mcp,/mcp/*"
+
+  valkey:
+    image: valkey/valkey:9.2.0-alpine3.24@sha256:c8e2d17498838af5d91e12eb7c11220b3434a7b7131a333e3af52ad5e0b80882
+    restart: on-failure
+    stop_grace_period: 30s
+    # Pure in-memory LRU cache for exact-match LLM responses and model catalog
+    # metadata; persistence is off to avoid SD-card wear and stale cache backups.
+    # Re-enter docker-entrypoint.sh so valkey-server drops from root to uid 999.
+    command:
+      - sh
+      - -c
+      - exec docker-entrypoint.sh valkey-server --save "" --appendonly no --maxmemory 128mb --maxmemory-policy allkeys-lru --requirepass "$$VALKEY_PASSWORD"
+    environment:
+      VALKEY_PASSWORD: ${APP_GOMODEL_VALKEY_PASSWORD}
+      VALKEYCLI_AUTH: ${APP_GOMODEL_VALKEY_PASSWORD}
+    healthcheck:
+      # valkey-cli exits 0 even on NOAUTH, so require the PONG reply.
+      test: ["CMD-SHELL", "valkey-cli -h 127.0.0.1 ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+
+  web:
+    image: enterpilot/gomodel:0.2.8@sha256:233a06e84854b08344f81a25b21dc0b50f48ad66dc122f1c4ae68eca5b2ed2c0
+    restart: on-failure
+    stop_grace_period: 1m
+    user: "1000:1000"
+    depends_on:
+      valkey:
+        condition: service_healthy
+    environment:
+      PORT: "8080"
+      HOME: /tmp
+      # Master key shown by Umbrel (deterministicPassword: true); enforces auth
+      # on all API, passthrough, MCP, and admin endpoints.
+      GOMODEL_MASTER_KEY: ${APP_PASSWORD}
+      # Encrypts dashboard-managed provider keys and MCP headers at rest.
+      GOMODEL_ENCRYPTION_KEY: ${APP_GOMODEL_ENCRYPTION_KEY}
+      # Durable SQLite state and media inside APP_DATA_DIR/data/gomodel.
+      STORAGE_TYPE: sqlite
+      SQLITE_PATH: /app/data/gomodel.db
+      MEDIA_STORAGE_TYPE: filesystem
+      MEDIA_STORAGE_PATH: /app/data/media
+      PID_FILE: /tmp/gomodel.pid
+      # Re-creatable model catalog cache (fallback if Valkey is restarting).
+      GOMODEL_CACHE_DIR: /app/.cache
+      # Exact-match LLM response cache and model cache in Valkey.
+      REDIS_URL: redis://:${APP_GOMODEL_VALKEY_PASSWORD}@yakitori-gomodel_valkey_1:6379
+      RESPONSE_CACHE_SIMPLE_ENABLED: "true"
+      # Disable upstream version-check phone-home telemetry.
+      GOMODEL_VERSION_CHECK_ENABLED: "false"
+      # Default dashboard and request-logging settings (overridable in settings).
+      LOGGING_LOG_BODIES: "true"
+      LOGGING_RETENTION_DAYS: "30"
+      GOMODEL_OFFLINE: "false"
+      LOG_LEVEL: info
+    volumes:
+      - ${APP_DATA_DIR}/data/gomodel:/app/data
+      - ${APP_DATA_DIR}/data/cache:/app/.cache
+    healthcheck:
+      # Built-in probe dials http://127.0.0.1:8080/health (distroless has no curl).
+      test: ["CMD", "/gomodel", "--health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s

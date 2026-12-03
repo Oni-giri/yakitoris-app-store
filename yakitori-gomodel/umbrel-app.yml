@@ -1,0 +1,128 @@
+manifestVersion: 2.0
+id: yakitori-gomodel
+storage:
+  dataRoot: data
+category: ai
+name: GoModel
+version: "0.2.8"
+tagline: High-performance Go AI gateway, MCP proxy, and usage dashboard for 39 providers
+icon: https://raw.githubusercontent.com/Oni-giri/yakitoris-app-store/master/yakitori-gomodel/icon.svg
+description: >-
+  GoModel is an open-source AI gateway and MCP proxy written in Go. Point your
+  apps, coding tools, and AI agents at one OpenAI- and Anthropic-compatible
+  endpoint to route across 39 LLM providers with model aliases, load balancing,
+  automatic failover, virtual API keys, budgets, rate limits, guardrails,
+  response caching, request logs, and cost tracking.
+
+
+  This package runs GoModel with SQLite for durable state (with dashboard-saved
+  provider keys and MCP headers encrypted at rest using a per-device key) and a
+  memory-capped (128 MB) Valkey sidecar for exact-match response caching.
+
+
+  🛠️ SET-UP INSTRUCTIONS
+
+
+  1. Open GoModel over https:// (it opens directly to `/admin/dashboard`).
+
+
+  2. Paste this app's password (shown by umbrelOS) as the Master Key when
+  prompted.
+
+
+  3. Add one or more LLM providers in the dashboard, then create scoped API keys
+  for your apps and agents under **API Keys**.
+
+
+  🤖 AI ASSISTANTS
+
+
+  Point OpenAI-compatible clients at `https://<device>.local:8772/v1`,
+  Anthropic-compatible clients at `https://<device>.local:8772`, and MCP clients
+  at `https://<device>.local:8772/mcp` (or `/mcp/<server>`), using a managed
+  API key from the dashboard (or the Master Key). Plain `http://` works on the
+  same port for SDKs or agents that do not trust Umbrel's local CA.
+
+
+  Other apps on this Umbrel can connect over the internal Docker network at
+  `http://yakitori-gomodel_web_1:8080/v1` or
+  `http://yakitori-gomodel_web_1:8080/mcp`.
+
+
+  ⚠️ GOOD TO KNOW
+
+
+  umbrelOS 2.0 or newer is required. The admin dashboard (`/admin/*`) stays
+  behind Umbrel's login; `/v1`, `/p` (provider passthrough), and `/mcp` bypass
+  Umbrel's login so SDKs and agents can call them directly, and GoModel enforces
+  its own Bearer / `x-api-key` authentication on every route under those
+  prefixes. Cloud clients cannot reach a `.local` or LAN address—use your
+  tailnet or another tunnel for remote access. Upstream update-check telemetry
+  is disabled; GoModel still fetches model pricing metadata from GitHub unless
+  you enable `GOMODEL_OFFLINE`. Back up `data/gomodel` to keep your SQLite
+  database, keys, and logs; your Umbrel seed is required to decrypt stored
+  provider secrets (Umbrel's built-in backups skip app data moved to an
+  external drive).
+releaseNotes: >-
+  Initial Umbrel package of GoModel 0.2.8 (amd64 and arm64), with SQLite
+  storage, encryption at rest, a 128 MB Valkey sidecar for exact-match response
+  caching, the embedded admin dashboard, and the built-in MCP gateway.
+developer: enterpilot, Inc.
+website: https://gomodel.enterpilot.io
+dependencies: []
+repo: https://github.com/ENTERPILOT/GoModel
+support: https://github.com/ENTERPILOT/GoModel/issues
+port: 8772
+requiresHttps: true
+gallery: []
+path: "/admin/dashboard"
+defaultUsername: ""
+deterministicPassword: true
+backupIgnore:
+  - data/cache/*
+environment:
+  - name: RESPONSE_CACHE_SIMPLE_ENABLED
+    default: "true"
+    options: ["true", "false"]
+    services:
+      - web
+    note: >-
+      Enable exact-match LLM response caching in the bundled 128 MB Valkey
+      cache.
+  - name: LOGGING_LOG_BODIES
+    default: "true"
+    options: ["true", "false"]
+    services:
+      - web
+    note: >-
+      Record full request and response bodies in request logs. Disable if you
+      only want token, timing, and cost metadata stored.
+  - name: LOGGING_RETENTION_DAYS
+    default: "30"
+    services:
+      - web
+    note: >-
+      Auto-delete request logs older than this many days (0 keeps logs forever).
+  - name: GOMODEL_OFFLINE
+    default: "false"
+    options: ["false", "true"]
+    services:
+      - web
+    note: >-
+      Disable GoModel's outbound model pricing catalog download from GitHub for
+      air-gapped use.
+  - name: MCP_ALLOWED_ORIGINS
+    services:
+      - web
+    note: >-
+      Optional comma-separated browser origins (scheme://host[:port]) allowed to
+      call /mcp. Leave unset for non-browser MCP clients.
+  - name: LOG_LEVEL
+    default: "info"
+    options: ["debug", "info", "warn", "error"]
+    services:
+      - web
+    note: >-
+      Container log verbosity.
+submitter: Yakitori
+submission: https://github.com/Oni-giri/yakitoris-app-store
