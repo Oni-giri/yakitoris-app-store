@@ -3,10 +3,11 @@
 #   1. Oxynote binds its browser URLs, trusted origins, session cookie domain,
 #      WebSockets, and MCP OAuth resource to one public origin (exports.sh,
 #      overridable with OXYNOTE_PUBLIC_URL). A small nginx router in front
-#      (proxy) rewrites those per request so the same instance works from
-#      <device>.local, the LAN IP, a Tailscale IP, or `tailscale serve`, and
-#      sends plain-HTTP page loads to HTTPS (session cookies are Secure). MCP
-#      clients use the canonical origin.
+#      (proxy) rewrites those per request — including Better Auth's callbackURL
+#      and redirect fields on same-origin auth requests — so the same instance
+#      works from <device>.local, the LAN IP, a Tailscale IP, or
+#      `tailscale serve`, and sends plain-HTTP page loads to HTTPS (session
+#      cookies are Secure). MCP clients use the canonical origin.
 #   2. Umbrel login stays on. Whitelist audit (every path checked against the
 #      v0.11.0 Caddyfile, core router, and better-auth plugins):
 #      - /core/api/mcp: MCP clients; OAuth bearer tokens checked by core's MCP
@@ -163,6 +164,10 @@ services:
           canon="$$default_canon"
         fi
         canon_host="$${canon#*://}"
+        case "$$canon" in
+          https://*) canon_ws="wss://$$canon_host" ;;
+          *)         canon_ws="ws://$$canon_host" ;;
+        esac
         # Record https:// override hosts (e.g. tailscale serve or external TLS)
         # so nginx treats them as HTTPS even when Umbrel sees plain HTTP.
         hosts=/etc/nginx/oxynote-https-hosts.conf
@@ -176,14 +181,149 @@ services:
               ;;
           esac
         fi
-        printf '%s\n' "$$NGINX_TEMPLATE" | sed -e "s#__CANON__#$$canon#g" -e "s#__CANON_HOST__#$$canon_host#g" > /etc/nginx/conf.d/default.conf
+        if ! grep -q 'ngx_http_js_module\.so' /etc/nginx/nginx.conf; then
+          sed -i '1i load_module modules/ngx_http_js_module.so;' /etc/nginx/nginx.conf
+        fi
+        printf '%s\n' "$$NGINX_AUTH_JS" > /etc/nginx/oxynote-auth.js
+        printf '%s\n' "$$NGINX_TEMPLATE" | sed -e "s#__CANON__#$$canon#g" -e "s#__CANON_HOST__#$$canon_host#g" -e "s#__CANON_WS__#$$canon_ws#g" > /etc/nginx/conf.d/default.conf
         exec /docker-entrypoint.sh nginx -g 'daemon off;'
     environment:
       OXYNOTE_PUBLIC_URL: ${APP_OXYNOTE_PUBLIC_URL}
       OXYNOTE_DEFAULT_PUBLIC_URL: ${APP_OXYNOTE_PUBLIC_URL}
+      NGINX_AUTH_JS: |
+        // Better Auth validates callbackURL / redirectTo / errorCallbackURL /
+        // newUserCallbackURL against trustedOrigins (fixed to OXYNOTE_PUBLIC_URL)
+        // and returns the callbackURL in JSON as `url` for client-side redirects.
+        // For same-origin browser requests from another address (LAN IP,
+        // Tailscale IP, tailscale serve), map those fields to the canonical
+        // origin on the way in and map `url` back on the way out. Cross-origin
+        // URLs and cross-origin Origins pass through untouched so Better Auth
+        // still rejects them.
+        const URL_FIELDS = ["callbackURL", "redirectTo", "errorCallbackURL", "newUserCallbackURL"];
+
+        function hasOriginPrefix(val, origin) {
+            if (typeof val !== "string" || val.length < origin.length) return false;
+            if (val.slice(0, origin.length).toLowerCase() !== origin.toLowerCase()) return false;
+            if (val.length === origin.length) return true;
+            const next = val.charAt(origin.length);
+            return next === "/" || next === "?" || next === "#";
+        }
+
+        function rewritePrefix(val, fromOrigin, toOrigin) {
+            return hasOriginPrefix(val, fromOrigin) ? toOrigin + val.slice(fromOrigin.length) : val;
+        }
+
+        async function handle(r) {
+            const canon = r.variables.oxynote_canon;
+            const clientOrigin = r.variables.client_scheme + "://" + r.variables.http_host;
+            const originRewritten = r.variables.origin_rewritten === "1";
+            const needRewrite = clientOrigin.toLowerCase() !== canon.toLowerCase();
+
+            let body = r.requestBuffer;
+            const ct = (r.headersIn["Content-Type"] || "").toLowerCase();
+            if (needRewrite && originRewritten && r.method === "POST" && ct.indexOf("application/json") === 0 && r.requestText) {
+                try {
+                    const parsed = JSON.parse(r.requestText);
+                    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                        let changed = false;
+                        for (let i = 0; i < URL_FIELDS.length; i++) {
+                            const k = URL_FIELDS[i];
+                            if (typeof parsed[k] === "string") {
+                                const next = rewritePrefix(parsed[k], clientOrigin, canon);
+                                if (next !== parsed[k]) {
+                                    parsed[k] = next;
+                                    changed = true;
+                                }
+                            }
+                        }
+                        if (changed) {
+                            body = Buffer.from(JSON.stringify(parsed), "utf8");
+                        }
+                    }
+                } catch (e) {}
+            }
+
+            let args = r.variables.args || "";
+            if (needRewrite && args && args.indexOf("callbackURL=") !== -1) {
+                const parts = args.split("&");
+                for (let i = 0; i < parts.length; i++) {
+                    const eq = parts[i].indexOf("=");
+                    if (eq > 0 && parts[i].slice(0, eq) === "callbackURL") {
+                        try {
+                            const decoded = decodeURIComponent(parts[i].slice(eq + 1).replace(/\+/g, " "));
+                            const rewritten = rewritePrefix(decoded, clientOrigin, canon);
+                            if (rewritten !== decoded) {
+                                parts[i] = "callbackURL=" + encodeURIComponent(rewritten);
+                            }
+                        } catch (e) {}
+                    }
+                }
+                args = parts.join("&");
+            }
+
+            let res;
+            try {
+                res = await r.subrequest("/_oxynote_auth_internal" + r.uri, {
+                    method: r.method,
+                    args: args,
+                    body: body,
+                });
+            } catch (e) {
+                r.return(502);
+                return;
+            }
+
+            const skip = {
+                "content-length": true,
+                "transfer-encoding": true,
+                "connection": true,
+                "keep-alive": true,
+            };
+            const headers = Object.keys(res.headersOut);
+            for (let i = 0; i < headers.length; i++) {
+                const name = headers[i];
+                if (!skip[name.toLowerCase()]) {
+                    r.headersOut[name] = res.headersOut[name];
+                }
+            }
+            if (res.headersOut["Location"]) {
+                r.headersOut["Location"] = res.headersOut["Location"];
+            }
+            if (originRewritten && res.headersOut["Access-Control-Allow-Origin"]) {
+                r.headersOut["Access-Control-Allow-Origin"] = r.headersIn["Origin"];
+            }
+
+            r.status = res.status;
+            let out = (res.status === 204 || res.status === 304) ? null : res.responseBuffer;
+            const resCt = (res.headersOut["Content-Type"] || "").toLowerCase();
+            if (needRewrite && out && resCt.indexOf("application/json") === 0 && res.responseText) {
+                try {
+                    const parsed = JSON.parse(res.responseText);
+                    if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && typeof parsed.url === "string") {
+                        const next = rewritePrefix(parsed.url, canon, clientOrigin);
+                        if (next !== parsed.url) {
+                            parsed.url = next;
+                            out = Buffer.from(JSON.stringify(parsed), "utf8");
+                        }
+                    }
+                } catch (e) {}
+            }
+
+            if (out && out.length > 0) {
+                r.headersOut["Content-Length"] = out.length;
+            }
+            r.sendHeader();
+            if (r.method !== "HEAD" && out && out.length > 0) {
+                r.send(out);
+            }
+            r.finish();
+        }
+
+        export default { handle };
       NGINX_TEMPLATE: |
         # Rendered at container start: the placeholders below are filled with
-        # OXYNOTE_PUBLIC_URL (the canonical origin) and its host[:port].
+        # OXYNOTE_PUBLIC_URL (the canonical origin), its host[:port], and its
+        # ws(s) origin.
         #
         # Oxynote binds its browser URLs, trusted origins, and cookie domain to that
         # one origin. This router lets the same instance be used from any address the
@@ -193,11 +333,16 @@ services:
         #   - a same-origin Origin/Referer (matching scheme + host[:port]) is
         #     presented to Oxynote as the canonical origin; cross-site and
         #     cross-scheme Origins pass through unchanged so Oxynote rejects them,
+        #   - same-origin Better Auth callbackURL / redirectTo fields on
+        #     /auth-realtime/api/auth/ are mapped to the canonical origin on
+        #     request and mapped back in the JSON response `url` field,
         #   - session cookies become host-only (an empty Domain attribute is ignored
         #     by browsers, RFC 6265 5.2.3) instead of Domain=<canonical host>,
         #   - absolute redirects to the canonical origin follow the current address.
         # Plain-HTTP page loads are sent to HTTPS (Oxynote's session cookies are
         # Secure); API and MCP requests keep working over plain HTTP.
+
+        js_import auth from /etc/nginx/oxynote-auth.js;
 
         map $$http_host $$oxynote_https_host {
             default 0;
@@ -248,6 +393,7 @@ services:
             # Re-resolve the app container so a restart with a new IP is followed.
             resolver 127.0.0.11 valid=10s ipv6=off;
             set $$oxynote yakitori-oxynote_web_1:8080;
+            set $$oxynote_canon "__CANON__";
 
             # Above Caddy's own 30 MB request limit inside the image.
             client_max_body_size 32m;
@@ -257,7 +403,52 @@ services:
             proxy_read_timeout 3600s;
             proxy_send_timeout 3600s;
 
+            location /auth-realtime/api/auth/ {
+                set $$origin_rewritten "";
+                set $$origin_check "$$client_scheme://$$http_host|$$http_origin";
+                if ($$origin_check ~* "^([^|]+)\|\1$$") {
+                    set $$origin_rewritten 1;
+                }
+                js_content auth.handle;
+            }
+
+            location ^~ /_oxynote_auth_internal/ {
+                internal;
+                subrequest_output_buffer_size 4m;
+
+                set $$origin_out $$http_origin;
+                set $$origin_rewritten "";
+                set $$origin_check "$$client_scheme://$$http_host|$$http_origin";
+                if ($$origin_check ~* "^([^|]+)\|\1$$") {
+                    set $$origin_out "__CANON__";
+                    set $$origin_rewritten 1;
+                }
+                set $$referer_out $$http_referer;
+                set $$referer_check "$$client_scheme://$$http_host|$$http_referer";
+                if ($$referer_check ~* "^([^|]+)\|\1(/.*)?$$") {
+                    set $$referer_out "__CANON__$$2";
+                }
+
+                proxy_set_header Host $$http_host;
+                proxy_set_header Origin $$origin_out;
+                proxy_set_header Referer $$referer_out;
+                proxy_set_header X-Real-IP $$remote_addr;
+                proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $$client_scheme;
+                proxy_set_header X-Forwarded-Host $$http_host;
+                proxy_set_header Accept-Encoding "";
+
+                proxy_redirect __CANON__/ $$client_scheme://$$http_host/;
+                proxy_redirect __CANON__ $$client_scheme://$$http_host;
+                proxy_cookie_domain ~.+ "";
+
+                rewrite ^/_oxynote_auth_internal(/.*)$$ $$1 break;
+                proxy_pass http://$$oxynote;
+            }
+
             location / {
+                set $$origin_out $$http_origin;
+                set $$origin_rewritten "";
                 set $$nav_redirect "";
                 if ($$client_scheme = http) {
                     set $$nav_redirect "h";
@@ -272,8 +463,6 @@ services:
                     return 302 https://$$http_host$$request_uri;
                 }
 
-                set $$origin_out $$http_origin;
-                set $$origin_rewritten "";
                 set $$origin_check "$$client_scheme://$$http_host|$$http_origin";
                 if ($$origin_check ~* "^([^|]+)\|\1$$") {
                     set $$origin_out "__CANON__";
@@ -303,8 +492,8 @@ services:
                 proxy_cookie_domain ~.+ "";
 
                 sub_filter_once off;
-                sub_filter "https://__CANON_HOST__" "$$client_scheme://$$http_host";
-                sub_filter "wss://__CANON_HOST__" "$$client_ws_scheme://$$http_host";
+                sub_filter "__CANON__" "$$client_scheme://$$http_host";
+                sub_filter "__CANON_WS__" "$$client_ws_scheme://$$http_host";
 
                 proxy_pass http://$$oxynote;
             }

@@ -59,13 +59,16 @@ description: >-
   reachable at `host.docker.internal`; for SQL sources, use a read-only
   database user.
 releaseNotes: >-
-  Hardening: the router now refuses request paths that try to climb out of the
-  public MCP and OAuth discovery routes with an encoded slash (..%2F) or that
-  percent-encode plain letters, so what Umbrel's login checks is what Oxynote
-  receives. MCP clients keep working unchanged. Updating from 0.11.0? The
-  previous package update made sign-in work from the LAN IP, a Tailscale IP or
-  `tailscale serve`, set the admin password to the one Umbrel shows unless you
-  had changed it, and sent plain `http://` page loads to HTTPS.
+  Fixes 403 Forbidden on email/password sign-in when opening Oxynote from a
+  LAN IP, Tailscale IP, or `tailscale serve` address (rewriting Better Auth's
+  `callbackURL` and redirect fields on same-origin auth requests) and fixes a
+  `tailscale serve` HTTPS redirect loop. Hardening: the router now refuses
+  request paths that try to climb out of the public MCP and OAuth discovery
+  routes with an encoded slash (`..%2F`) or that percent-encode plain letters,
+  so what Umbrel's login checks is what Oxynote receives. MCP clients keep
+  working unchanged. Updating from 0.11.0? The previous package update set the
+  admin password to the one Umbrel shows unless you had changed it, and sent
+  plain `http://` page loads to HTTPS.
 developer: Oxynote
 website: https://oxynote.io
 dependencies: []
