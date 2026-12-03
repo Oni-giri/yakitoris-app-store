@@ -1,0 +1,60 @@
+name: Check App Updates
+
+# Checks all apps listed in .github/update-config.json nightly (or a single app
+# on demand via workflow_dispatch) and opens/updates one rolling pull request
+# per app (`update/<app-id>`). Never pushes directly to master, and gates every
+# PR on `.agents/skills/packaging-yakitori-umbrel-apps/scripts/check.sh`.
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+    inputs:
+      app:
+        description: "Optional single app ID to check (leave empty for all apps)"
+        required: false
+        default: ""
+      dry_run:
+        description: "Dry run only (check versions, digests, and check.sh without pushing PRs)"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: update-apps-${{ github.event.inputs.app || 'all' }}
+  cancel-in-progress: false
+
+jobs:
+  check-updates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out app store
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check upstream releases and open update PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_APP: ${{ github.event.inputs.app }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          args=(--base origin/master)
+          if [[ -n "${INPUT_APP}" ]]; then
+            args+=(--app "${INPUT_APP}")
+          fi
+          if [[ "${INPUT_DRY_RUN}" == "true" ]]; then
+            args+=(--dry-run)
+          fi
+          node .github/scripts/update-apps.mjs "${args[@]}"
