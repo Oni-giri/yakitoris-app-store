@@ -1,0 +1,153 @@
+# Registreasy 0.1.0 (CNCF Distribution v3 + nginx + Python web inventory),
+# adapted from https://github.com/dellarb/registreasy/blob/v0.1.0/docker-compose.yml
+# for umbrelOS 2.0+:
+#   1. Fronted by a lightweight inlined nginx router
+#      (yakitori-registreasy_router_1) with streaming uploads enabled
+#      (client_max_body_size 0, proxy_buffering off, proxy_request_buffering
+#      off, 900s timeouts), preserving Host ($http_host) and X-Forwarded-Proto.
+#   2. Whitelist audit (checked against Registreasy v0.1.0 nginx.conf and
+#      inventory.py):
+#      - Callers: Docker / Podman / Buildx / skopeo CLI clients running
+#        `docker login`, `push`, and `pull`; none can complete Umbrel's browser
+#        login.
+#      - Auth: PULL_PASSWORD is set by default to a per-device derived secret
+#        (different from PUSH_PASSWORD), so PULL_AUTH_REQUIRED=1: every GET,
+#        HEAD, POST, PUT, PATCH, and DELETE under /v2/* goes through nginx
+#        auth_basic (bcrypt htpasswd) and raw manifest/blob DELETE returns 403.
+#        /registry/token returns 404 while PULL_PASSWORD is set and is not
+#        whitelisted.
+#      - Nothing else lives under /v2/*: the web inventory (/), sign-in
+#        (/api/session), guarded delete (/api/delete), maintenance, telemetry,
+#        feedback, and /healthz all sit outside /v2/* and stay behind Umbrel's
+#        login. There is no sign-up or first-account bootstrap route.
+#      - Narrowed to exact /v2 plus /v2/* only.
+#      - Encoded-path guard: because Registreasy's internal nginx decodes %2F
+#        and normalizes `..`, router enforces the store's verbatim encoded-path
+#        guard and forwards with `proxy_pass http://$$up;` (no URI suffix),
+#        rejecting /v2/..%2Fapi/session and similar escapes with 400.
+#   3. Credentials: PUSH_PASSWORD is wired to Umbrel's APP_PASSWORD
+#      (deterministicPassword: true, defaultUsername: push). PULL_PASSWORD
+#      defaults to a separate derive_entropy secret from exports.sh so anonymous
+#      pulls stay disabled on the LAN and umbrel_main_network, and can be
+#      overridden in Umbrel app settings to enable a known read-only pull login.
+#   4. HTTPS / proxy headers: REQUIRE_HTTPS=0 and TRUSTED_PROXY is left unset
+#      so Registreasy trusts private-network proxy headers (X-Forwarded-Proto
+#      from router), issues __Host- Secure cookies for HTTPS browser visits
+#      (requiresHttps: true), and still lets LAN Docker clients connect over
+#      either HTTP (insecure-registries) or HTTPS on the same port.
+#   5. Persistence & runtime: durable state (blobs, manifests,
+#      .registry-http-secret, maintenance and telemetry state) lives under
+#      APP_DATA_DIR/data/registry:/data. Upstream's entrypoint already runs
+#      under tini (init: true omitted), needs root for nginx/htpasswd setup
+#      (user: left unset), and traps SIGTERM/SIGINT while the nginx base image
+#      sets STOPSIGNAL SIGQUIT (stop_signal: SIGTERM ensures graceful shutdown).
+#      DO_NOT_TRACK=1 disables telemetry prompts and reporting by default.
+#   6. Sibling references use full Umbrel container names
+#      (yakitori-registreasy_<svc>_1), and every image is pinned to a release
+#      tag and multi-arch (amd64 + arm64) digest. Note upstream publishes GHCR
+#      tags without the leading `v` (`0.1.0` for GitHub release `v0.1.0`).
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: yakitori-registreasy_router_1
+      APP_PORT: 80
+      # Exact /v2 plus /v2/* for Docker/OCI CLI clients; all web UI and admin
+      # API routes stay behind Umbrel's login. See audit in header note 2.
+      PROXY_AUTH_WHITELIST: "/v2,/v2/*"
+
+  router:
+    image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    restart: on-failure
+    stop_grace_period: 30s
+    depends_on:
+      registry:
+        condition: service_healthy
+    entrypoint:
+      - /bin/sh
+      - -c
+      - printf '%s' "$$NGINX_CONF" > /etc/nginx/conf.d/default.conf && exec /docker-entrypoint.sh nginx -g 'daemon off;'
+    environment:
+      NGINX_CONF: |
+        map $$http_x_forwarded_proto $$registreasy_proto {
+            default $$http_x_forwarded_proto;
+            ''      $$scheme;
+        }
+
+        server {
+            listen 80 default_server;
+            server_name _;
+
+            client_max_body_size 0;
+            absolute_redirect off;
+            port_in_redirect off;
+
+            # Umbrel's gateway authorizes the raw path; nginx and most apps
+            # decode it first. Refuse requests that read differently once
+            # decoded: encoded unreserved characters (%61 for "a" slips past
+            # PROXY_AUTH_BLACKLIST) and dot segments next to an encoded / or \
+            # (/mcp/..%2Fadmin leaves a whitelisted prefix).
+            if ($$request_uri ~* "^[^?]*(%(2d|2e|3[0-9]|4[1-9a-f]|5[0-9af]|6[1-9a-f]|7[0-9ae])|(/|%2f|%5c)\.\.?(%2f|%5c)|(%2f|%5c)\.\.?(/|\?|$$))") {
+                return 400;
+            }
+
+            resolver 127.0.0.11 valid=5s ipv6=off;
+            set $$up yakitori-registreasy_registry_1:5000;
+
+            location = /_router_health {
+                access_log off;
+                default_type text/plain;
+                return 200 "ok\n";
+            }
+
+            location = /v2 {
+                return 301 /v2/;
+            }
+
+            location / {
+                proxy_pass http://$$up;
+                proxy_http_version 1.1;
+                proxy_buffering off;
+                proxy_request_buffering off;
+                proxy_connect_timeout 5s;
+                proxy_read_timeout 900s;
+                proxy_send_timeout 900s;
+                client_body_timeout 900s;
+                proxy_set_header Host $$http_host;
+                proxy_set_header X-Forwarded-Host $$http_host;
+                proxy_set_header X-Forwarded-Proto $$registreasy_proto;
+                proxy_set_header X-Forwarded-For $$remote_addr;
+            }
+        }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/_router_health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  registry:
+    image: ghcr.io/dellarb/registreasy:0.1.0@sha256:5fcb95aa03dfd3317fbf96d56c4efb7e2fb4b6d370852d7b78df871374fcf942
+    restart: on-failure
+    stop_signal: SIGTERM
+    stop_grace_period: 30s
+    environment:
+      PUSH_USERNAME: push
+      PUSH_PASSWORD: ${APP_PASSWORD}
+      PULL_USERNAME: pull
+      PULL_PASSWORD: ${APP_REGISTREASY_PULL_PASSWORD}
+      REQUIRE_HTTPS: "0"
+      DO_NOT_TRACK: "1"
+      TZ: UTC
+      GC_DRAIN_SECONDS: "30"
+      GC_TIMEOUT_SECONDS: "900"
+      SESSION_IDLE_SECONDS: "1800"
+      SESSION_MAX_SECONDS: "43200"
+    volumes:
+      - ${APP_DATA_DIR}/data/registry:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5003/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s

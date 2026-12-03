@@ -11,10 +11,18 @@
       },
       "requireArm64": true,
       "images": [
-        { "repo": "ghcr.io/oni-giri/act-ci", "tagTemplate": "{version}", "expectedCount": 1 }
+        {
+          "repo": "ghcr.io/oni-giri/act-ci",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        }
       ],
       "assetsRepo": "Oni-giri/act-ci",
-      "watchPaths": ["Dockerfile", "docker-compose", ".env"]
+      "watchPaths": [
+        "Dockerfile",
+        "docker-compose",
+        ".env"
+      ]
     },
     {
       "id": "yakitori-aldine",
@@ -26,11 +34,24 @@
       },
       "requireArm64": true,
       "images": [
-        { "repo": "ghcr.io/trahloff/aldine-app", "tagTemplate": "{version}", "expectedCount": 2 },
-        { "repo": "ghcr.io/trahloff/aldine-compiler", "tagTemplate": "{version}", "expectedCount": 1 }
+        {
+          "repo": "ghcr.io/trahloff/aldine-app",
+          "tagTemplate": "{version}",
+          "expectedCount": 2
+        },
+        {
+          "repo": "ghcr.io/trahloff/aldine-compiler",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        }
       ],
       "assetsRepo": "trahloff/Aldine",
-      "watchPaths": ["docker-compose", "compose", ".env", "Dockerfile"]
+      "watchPaths": [
+        "docker-compose",
+        "compose",
+        ".env",
+        "Dockerfile"
+      ]
     },
     {
       "id": "yakitori-anki-sync-hub",
@@ -42,10 +63,18 @@
       },
       "requireArm64": true,
       "images": [
-        { "repo": "ghcr.io/oni-giri/anki-sync-hub", "tagTemplate": "{version}", "expectedCount": 3 }
+        {
+          "repo": "ghcr.io/oni-giri/anki-sync-hub",
+          "tagTemplate": "{version}",
+          "expectedCount": 3
+        }
       ],
       "assetsRepo": "Oni-giri/anki-sync-hub",
-      "watchPaths": ["compose", "Dockerfile", ".env"]
+      "watchPaths": [
+        "compose",
+        "Dockerfile",
+        ".env"
+      ]
     },
     {
       "id": "yakitori-artex",
@@ -62,7 +91,11 @@
       },
       "requireArm64": false,
       "images": [
-        { "repo": "ghcr.io/oni-giri/artex", "tagTemplate": "v{version}", "expectedCount": 1 }
+        {
+          "repo": "ghcr.io/oni-giri/artex",
+          "tagTemplate": "v{version}",
+          "expectedCount": 1
+        }
       ],
       "releaseUrlTemplate": "https://github.com/BaaRai/ARTEX/releases",
       "reviewNotes": "Wrapper image built from BaaRai/ARTEX (amd64 only). Keep PostgreSQL major version unchanged."
@@ -77,9 +110,17 @@
       },
       "requireArm64": false,
       "images": [
-        { "repo": "ghcr.io/oni-giri/browser-pier", "tagTemplate": "{version}", "expectedCount": 1 }
+        {
+          "repo": "ghcr.io/oni-giri/browser-pier",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        }
       ],
-      "watchPaths": ["docker-compose", "Dockerfile", ".env"]
+      "watchPaths": [
+        "docker-compose",
+        "Dockerfile",
+        ".env"
+      ]
     },
     {
       "id": "yakitori-chartbrew",
@@ -91,9 +132,17 @@
       },
       "requireArm64": true,
       "images": [
-        { "repo": "razvanilin/chartbrew", "tagTemplate": "{version}", "expectedCount": 2 }
+        {
+          "repo": "razvanilin/chartbrew",
+          "tagTemplate": "{version}",
+          "expectedCount": 2
+        }
       ],
-      "watchPaths": ["docker-compose", "Dockerfile", ".env"],
+      "watchPaths": [
+        "docker-compose",
+        "Dockerfile",
+        ".env"
+      ],
       "reviewNotes": "Keep PostgreSQL 16 and Redis 7.4 unchanged. Verify env vars and auth whitelist routes."
     },
     {
@@ -106,9 +155,17 @@
       },
       "requireArm64": true,
       "images": [
-        { "repo": "ghcr.io/chartdb/chartdb", "tagTemplate": "{version}", "expectedCount": 1 }
+        {
+          "repo": "ghcr.io/chartdb/chartdb",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        }
       ],
-      "watchPaths": ["Dockerfile", "docker-compose", "nginx"]
+      "watchPaths": [
+        "Dockerfile",
+        "docker-compose",
+        "nginx"
+      ]
     },
     {
       "id": "yakitori-conatus",
@@ -134,7 +191,13 @@
         }
       ],
       "assetsRepo": "nojusmorkunas/conatus",
-      "watchPaths": ["docker-compose", ".env.example", "Dockerfile", "proxy.ts", "app/api/v1"],
+      "watchPaths": [
+        "docker-compose",
+        ".env.example",
+        "Dockerfile",
+        "proxy.ts",
+        "app/api/v1"
+      ],
       "reviewNotes": "Check upstream docker-compose.yml, .env.example, and /api/v1 auth routes. Also check if nojusmorkunas/conatus-mcp has a newer release."
     },
     {
@@ -147,10 +210,18 @@
       },
       "requireArm64": true,
       "images": [
-        { "repo": "ghcr.io/baselhusam/daily-hub", "tagTemplate": "{version}", "expectedCount": 2 }
+        {
+          "repo": "ghcr.io/baselhusam/daily-hub",
+          "tagTemplate": "{version}",
+          "expectedCount": 2
+        }
       ],
       "assetsRepo": "baselhusam/daily-hub",
-      "watchPaths": ["docker-compose", "Dockerfile", ".env"]
+      "watchPaths": [
+        "docker-compose",
+        "Dockerfile",
+        ".env"
+      ]
     },
     {
       "id": "yakitori-deepseek-harness",
@@ -168,7 +239,11 @@
       },
       "requireArm64": true,
       "images": [
-        { "repo": "ghcr.io/oni-giri/deepseek-harness", "tagTemplate": "{version}", "expectedCount": 1 }
+        {
+          "repo": "ghcr.io/oni-giri/deepseek-harness",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        }
       ],
       "releaseUrlTemplate": "https://github.com/deepseek-ai/deepseek-harness/releases"
     },
@@ -182,10 +257,18 @@
       },
       "requireArm64": false,
       "images": [
-        { "repo": "ghcr.io/oni-giri/doop-umbrel", "tagTemplate": "{version}", "expectedCount": 1 }
+        {
+          "repo": "ghcr.io/oni-giri/doop-umbrel",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        }
       ],
       "assetsRepo": "kgoedecke/doop",
-      "watchPaths": ["docker-compose", "Dockerfile", ".env"],
+      "watchPaths": [
+        "docker-compose",
+        "Dockerfile",
+        ".env"
+      ],
       "reviewNotes": "Wrapper image ghcr.io/oni-giri/doop-umbrel (amd64 only). Keep PostgreSQL 16 unchanged."
     },
     {
@@ -198,10 +281,18 @@
       },
       "requireArm64": true,
       "images": [
-        { "repo": "ghcr.io/stffnb/edentext", "tagTemplate": "v{version}", "expectedCount": 1 }
+        {
+          "repo": "ghcr.io/stffnb/edentext",
+          "tagTemplate": "v{version}",
+          "expectedCount": 1
+        }
       ],
       "assetsRepo": "stffnb/edentext",
-      "watchPaths": ["Dockerfile", "docker-compose", "nginx"]
+      "watchPaths": [
+        "Dockerfile",
+        "docker-compose",
+        "nginx"
+      ]
     },
     {
       "id": "yakitori-glitchtip",
@@ -213,7 +304,11 @@
       },
       "requireArm64": true,
       "images": [
-        { "repo": "glitchtip/glitchtip", "tagTemplate": "{version}", "expectedCount": 1 }
+        {
+          "repo": "glitchtip/glitchtip",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        }
       ],
       "releaseUrlTemplate": "https://gitlab.com/glitchtip/glitchtip-backend/-/releases/{ref}",
       "reviewNotes": "Check GitLab release notes for migration steps or new env vars. Keep PostgreSQL 18 and Valkey 9 unchanged."
@@ -228,9 +323,20 @@
       },
       "requireArm64": true,
       "images": [
-        { "repo": "enterpilot/gomodel", "tagTemplate": "{version}", "expectedCount": 1 }
+        {
+          "repo": "enterpilot/gomodel",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        }
       ],
-      "watchPaths": ["docker-compose", "Dockerfile", ".env", "config", "internal/server/http.go", "internal/server/auth.go"],
+      "watchPaths": [
+        "docker-compose",
+        "Dockerfile",
+        ".env",
+        "config",
+        "internal/server/http.go",
+        "internal/server/auth.go"
+      ],
       "reviewNotes": "Verify /v1, /p, and /mcp routes remain behind NewAuthMiddleware with GOMODEL_MASTER_KEY set, and keep Valkey 9.2 unchanged."
     },
     {
@@ -243,9 +349,17 @@
       },
       "requireArm64": true,
       "images": [
-        { "repo": "infisical/infisical", "tagTemplate": "v{version}", "expectedCount": 1 }
+        {
+          "repo": "infisical/infisical",
+          "tagTemplate": "v{version}",
+          "expectedCount": 1
+        }
       ],
-      "watchPaths": ["docker-compose", ".env.example", "Dockerfile"],
+      "watchPaths": [
+        "docker-compose",
+        ".env.example",
+        "Dockerfile"
+      ],
       "reviewNotes": "Check Infisical release notes for mandatory intermediate migration checkpoints. Keep PostgreSQL 16 and Redis 7.4 unchanged."
     },
     {
@@ -258,13 +372,33 @@
       },
       "requireArm64": true,
       "images": [
-        { "repo": "ghcr.io/croffasia/itsaplan-api", "tagTemplate": "{version}", "expectedCount": 2 },
-        { "repo": "ghcr.io/croffasia/itsaplan-web", "tagTemplate": "{version}", "expectedCount": 1 },
-        { "repo": "ghcr.io/croffasia/itsaplan-worker", "tagTemplate": "{version}", "expectedCount": 1 },
-        { "repo": "ghcr.io/croffasia/itsaplan-bot", "tagTemplate": "{version}", "expectedCount": 1 }
+        {
+          "repo": "ghcr.io/croffasia/itsaplan-api",
+          "tagTemplate": "{version}",
+          "expectedCount": 2
+        },
+        {
+          "repo": "ghcr.io/croffasia/itsaplan-web",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        },
+        {
+          "repo": "ghcr.io/croffasia/itsaplan-worker",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        },
+        {
+          "repo": "ghcr.io/croffasia/itsaplan-bot",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        }
       ],
       "assetsRepo": "croffasia/itsaplan",
-      "watchPaths": ["docker-compose", ".env", "Dockerfile"],
+      "watchPaths": [
+        "docker-compose",
+        ".env",
+        "Dockerfile"
+      ],
       "reviewNotes": "Verify all 4 itsaplan images and check nginx router / auth whitelist compatibility."
     },
     {
@@ -277,10 +411,18 @@
       },
       "requireArm64": true,
       "images": [
-        { "repo": "ghcr.io/ridafkih/keeper-standalone", "tagTemplate": "{version}", "expectedCount": 1 }
+        {
+          "repo": "ghcr.io/ridafkih/keeper-standalone",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        }
       ],
       "assetsRepo": "ridafkih/keeper.sh",
-      "watchPaths": ["docker/standalone", "README.md", ".env"],
+      "watchPaths": [
+        "docker/standalone",
+        "README.md",
+        ".env"
+      ],
       "guards": [
         {
           "type": "regexFileMatch",
@@ -304,7 +446,11 @@
       },
       "requireArm64": true,
       "images": [
-        { "repo": "ghcr.io/mapleprivacylabs/maple-proxy", "tagTemplate": "{version}", "expectedCount": 1 }
+        {
+          "repo": "ghcr.io/mapleprivacylabs/maple-proxy",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        }
       ],
       "releaseUrlTemplate": "https://github.com/MaplePrivacyLabs/Maple/releases",
       "reviewNotes": "Check proxy/ changes in MaplePrivacyLabs/Maple and verify compatibility with ghcr.io/oni-giri/maple-proxy-umbrel."
@@ -319,10 +465,22 @@
       },
       "requireArm64": true,
       "images": [
-        { "repo": "getmaxun/maxun-backend", "tagTemplate": "v{version}", "expectedCount": 1 },
-        { "repo": "getmaxun/maxun-frontend", "tagTemplate": "v{version}", "expectedCount": 1 }
+        {
+          "repo": "getmaxun/maxun-backend",
+          "tagTemplate": "v{version}",
+          "expectedCount": 1
+        },
+        {
+          "repo": "getmaxun/maxun-frontend",
+          "tagTemplate": "v{version}",
+          "expectedCount": 1
+        }
       ],
-      "watchPaths": ["docker-compose", ".env", "Dockerfile"],
+      "watchPaths": [
+        "docker-compose",
+        ".env",
+        "Dockerfile"
+      ],
       "reviewNotes": "Check whether maxun-browser also requires a matching tag update and whether Sequelize schema changes need a migration."
     },
     {
@@ -335,10 +493,22 @@
       },
       "requireArm64": true,
       "images": [
-        { "repo": "ghcr.io/mcpspan/core-api", "tagTemplate": "{version}", "expectedCount": 2 },
-        { "repo": "ghcr.io/mcpspan/core-dashboard", "tagTemplate": "{version}", "expectedCount": 1 }
+        {
+          "repo": "ghcr.io/mcpspan/core-api",
+          "tagTemplate": "{version}",
+          "expectedCount": 2
+        },
+        {
+          "repo": "ghcr.io/mcpspan/core-dashboard",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        }
       ],
-      "watchPaths": ["docker-compose", "core/", ".env"],
+      "watchPaths": [
+        "docker-compose",
+        "core/",
+        ".env"
+      ],
       "reviewNotes": "Check core/ compose & env changes and nginx router /api/ingest / /mcp path rules."
     },
     {
@@ -352,10 +522,18 @@
       },
       "requireArm64": true,
       "images": [
-        { "repo": "ghcr.io/tencentcloud/octop", "tagTemplate": "{version}", "expectedCount": 1 }
+        {
+          "repo": "ghcr.io/tencentcloud/octop",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        }
       ],
       "assetsRepo": "TencentCloud/Octop",
-      "watchPaths": ["docker-compose", "Dockerfile", "src/octop/api"],
+      "watchPaths": [
+        "docker-compose",
+        "Dockerfile",
+        "src/octop/api"
+      ],
       "reviewNotes": "Audit src/octop/api for any new routes under whitelisted prefixes."
     },
     {
@@ -368,10 +546,20 @@
       },
       "requireArm64": true,
       "images": [
-        { "repo": "ghcr.io/opentodoapp/opentodo", "tagTemplate": "{version}", "expectedCount": 1 }
+        {
+          "repo": "ghcr.io/opentodoapp/opentodo",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        }
       ],
       "assetsRepo": "OpenTodoApp/OpenTodo",
-      "watchPaths": ["Dockerfile", "docker-compose", ".env.example", "internal/httpapi/router.go", "internal/httpapi/auth_handlers.go"],
+      "watchPaths": [
+        "Dockerfile",
+        "docker-compose",
+        ".env.example",
+        "internal/httpapi/router.go",
+        "internal/httpapi/auth_handlers.go"
+      ],
       "reviewNotes": "Verify OPENTODO_SETUP_TOKEN still guards /api/v1/auth/register and audit any new public routes under /api/v1/*."
     },
     {
@@ -384,11 +572,48 @@
       },
       "requireArm64": true,
       "images": [
-        { "repo": "ghcr.io/oxynote/oxynote", "tagTemplate": "{version}", "expectedCount": 3 }
+        {
+          "repo": "ghcr.io/oxynote/oxynote",
+          "tagTemplate": "{version}",
+          "expectedCount": 3
+        }
       ],
       "assetsRepo": "oxynote/oxynote",
-      "watchPaths": ["docker/prod", "Dockerfile", ".env"],
+      "watchPaths": [
+        "docker/prod",
+        "Dockerfile",
+        ".env"
+      ],
       "reviewNotes": "Check docker/prod/README.md for new or renamed OXYNOTE_* variables (an unknown one is a boot error) and data-layout changes."
+    },
+    {
+      "id": "yakitori-registreasy",
+      "name": "Registreasy",
+      "source": {
+        "type": "github-release",
+        "repo": "dellarb/registreasy",
+        "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
+      },
+      "requireArm64": true,
+      "images": [
+        {
+          "repo": "ghcr.io/dellarb/registreasy",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        }
+      ],
+      "assetsRepo": "dellarb/registreasy",
+      "watchPaths": [
+        "Dockerfile",
+        "entrypoint.sh",
+        "nginx.conf",
+        "registry-proxy.conf",
+        "app-proxy.conf",
+        "registry.yml",
+        "inventory.py",
+        "docker-compose.yml"
+      ],
+      "reviewNotes": "Keep PULL_PASSWORD private-by-default and verify /v2/* auth and encoded-path router guard."
     },
     {
       "id": "yakitori-taskhouse",
@@ -400,10 +625,20 @@
       },
       "requireArm64": true,
       "images": [
-        { "repo": "ghcr.io/spro1/taskhouse", "tagTemplate": "{version}", "expectedCount": 1 }
+        {
+          "repo": "ghcr.io/spro1/taskhouse",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        }
       ],
       "assetsRepo": "spro1/taskhouse",
-      "watchPaths": ["docker-compose", "Dockerfile", "server/app.ts", "server/auth.ts", "server/mcp.ts"],
+      "watchPaths": [
+        "docker-compose",
+        "Dockerfile",
+        "server/app.ts",
+        "server/auth.ts",
+        "server/mcp.ts"
+      ],
       "reviewNotes": "Verify /api/mcp auth behavior and keep PostgreSQL 17 unchanged."
     },
     {
@@ -416,9 +651,17 @@
       },
       "requireArm64": true,
       "images": [
-        { "repo": "tirreno/tirreno", "tagTemplate": "v{version}", "expectedCount": 1 }
+        {
+          "repo": "tirreno/tirreno",
+          "tagTemplate": "v{version}",
+          "expectedCount": 1
+        }
       ],
-      "watchPaths": ["docker-compose", "Dockerfile", ".env"],
+      "watchPaths": [
+        "docker-compose",
+        "Dockerfile",
+        ".env"
+      ],
       "reviewNotes": "Keep PostgreSQL 15 unchanged unless shipping a tested DB migration."
     },
     {
@@ -431,10 +674,18 @@
       },
       "requireArm64": true,
       "images": [
-        { "repo": "ghcr.io/pwurbs/wuflow", "tagTemplate": "{version}", "expectedCount": 1 }
+        {
+          "repo": "ghcr.io/pwurbs/wuflow",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        }
       ],
       "assetsRepo": "pwurbs/wuflow",
-      "watchPaths": ["Dockerfile", "docs/configuration.md", "backend/auth.go"]
+      "watchPaths": [
+        "Dockerfile",
+        "docs/configuration.md",
+        "backend/auth.go"
+      ]
     }
   ]
 }

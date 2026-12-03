@@ -1,0 +1,116 @@
+manifestVersion: 2.0
+id: yakitori-registreasy
+storage:
+  dataRoot: data
+category: developer
+name: Registreasy
+version: "0.1.0"
+tagline: Lightweight self-hosted Docker image registry with web inventory
+icon: https://raw.githubusercontent.com/dellarb/registreasy/v0.1.0/web/icon-512.png
+description: >-
+  Registreasy is a lightweight, self-hosted Docker and OCI image registry built
+  on CNCF Distribution v3 with a clean web inventory UI. Push and pull container
+  images with plain `docker login`, `docker push`, and `docker pull`, browse
+  repositories, tags, sizes, and build dates in your browser, preview tag
+  deletes before confirming, and run on-demand or scheduled offline garbage
+  collection.
+
+
+  This package runs the official Registreasy container (Distribution v3, web
+  inventory, and maintenance scheduler) with persistent storage under
+  `data/registry`, fronted by a lightweight nginx router that enforces
+  encoded-path hardening behind Umbrel's gateway.
+
+
+  🛠️ SET-UP INSTRUCTIONS
+
+
+  1. Open Registreasy at `https://<device>.local:8778` and sign in with
+  username `push` and the password shown in this app's info panel.
+
+
+  2. From a machine on your network, sign in and push an image with:
+  `docker login <device>.local:8778 -u push` (use the `push` account for both
+  pushing and pulling). For plain HTTP on a trusted LAN, add
+  `<device>.local:8778` (or `<ip>:8778`) to Docker's `insecure-registries`; for
+  HTTPS, install your Umbrel's local CA certificate for Docker.
+
+
+  3. To enable a separate read-only `pull` account, set `PULL_PASSWORD` in this
+  app's Settings and save.
+
+
+  ⚠️ GOOD TO KNOW
+
+
+  umbrelOS 2.0 or newer is required. The registry API paths (`/v2` and `/v2/*`)
+  skip Umbrel's browser login so Docker CLI clients can authenticate directly;
+  Registreasy's own Basic authentication protects every read and write under
+  `/v2/*`, with anonymous pulls disabled by default. All web UI and admin API
+  routes stay behind Umbrel's login. Because Umbrel forwards all requests from
+  one gateway address, Registreasy's failed-login throttling (10 failures per
+  15 minutes) is shared across your network. Running offline garbage collection
+  briefly takes the registry offline while requests drain and blobs are pruned.
+  Telemetry is disabled via `DO_NOT_TRACK=1`. Back up `data/registry` to
+  preserve your stored images and registry HTTP secret (note that moving app
+  data to an external drive or network share excludes it from Umbrel's
+  automatic backups).
+releaseNotes: >-
+  Initial Umbrel package of Registreasy 0.1.0 (amd64 and arm64), running CNCF
+  Distribution v3 with the web inventory UI, private-by-default push and pull
+  authentication, persistent registry storage, and an encoded-path hardening
+  router.
+developer: dellarb
+website: https://github.com/dellarb/registreasy
+dependencies: []
+repo: https://github.com/dellarb/registreasy
+support: https://github.com/dellarb/registreasy/issues
+port: 8778
+requiresHttps: true
+gallery:
+  - https://raw.githubusercontent.com/dellarb/registreasy/v0.1.0/docs/assets/inventory.png
+path: ""
+defaultUsername: push
+deterministicPassword: true
+environment:
+  - name: PULL_PASSWORD
+    services:
+      - registry
+    note: >-
+      Optional password for the separate read-only pull account (must differ
+      from the push password). Leave unset to keep anonymous pulls disabled and
+      pull/push with the push account.
+  - name: TZ
+    default: "UTC"
+    services:
+      - registry
+    note: >-
+      Default IANA timezone for scheduled offline garbage collection (a
+      timezone saved in Registreasy's Settings takes precedence).
+  - name: GC_DRAIN_SECONDS
+    default: "30"
+    services:
+      - registry
+    note: >-
+      Seconds to wait for in-flight requests to drain before offline garbage
+      collection begins (1-99999).
+  - name: GC_TIMEOUT_SECONDS
+    default: "900"
+    services:
+      - registry
+    note: >-
+      Maximum seconds allowed for an offline garbage collection run (1-99999).
+  - name: SESSION_IDLE_SECONDS
+    default: "1800"
+    services:
+      - registry
+    note: >-
+      Web UI idle session timeout in seconds.
+  - name: SESSION_MAX_SECONDS
+    default: "43200"
+    services:
+      - registry
+    note: >-
+      Maximum web UI session lifetime in seconds.
+submitter: Yakitori
+submission: https://github.com/Oni-giri/yakitoris-app-store
