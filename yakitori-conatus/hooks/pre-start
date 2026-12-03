@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+APP_DIR="${APP_DATA_DIR:-$(readlink -f "$(dirname "${BASH_SOURCE[0]}")/..")}"
+DATA_DIR="${APP_DATA_ROOT:-${APP_DIR}/data}"
+
+# 1.6.0 ran RustFS as root (0:0); 1.6.0-umbrel.1 runs it unprivileged as
+# 1000:1000. Migrate ownership on existing installs without touching clean dirs.
+if [[ -d "${DATA_DIR}/s3" ]]; then
+  if find "${DATA_DIR}/s3" -maxdepth 2 \( ! -user 1000 -o ! -group 1000 \) -print -quit | grep -q .; then
+    chown -R 1000:1000 "${DATA_DIR}/s3"
+  fi
+fi

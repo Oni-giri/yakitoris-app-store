@@ -4,8 +4,8 @@ storage:
   dataRoot: data
 category: files
 name: Conatus
-version: "1.6.0"
-tagline: Self-hosted task manager for projects, recurring work, collaboration, and AI agents
+version: "1.6.0-umbrel.1"
+tagline: Self-hosted task manager for projects, recurring work, and AI agents
 icon: https://raw.githubusercontent.com/nojusmorkunas/conatus/v1.6.0/public/icon-512.png
 description: >-
   Conatus is a self-hosted task manager inspired by Todoist. Organise projects
@@ -26,8 +26,9 @@ description: >-
 
 
   1. Open Conatus over `https://` and sign in with username `umbrel` and the
-  default password shown by Umbrel (`APP_PASSWORD`). You can change the
-  password at any time under **Settings → Account**.
+  default password shown by Umbrel (`APP_PASSWORD`). Change the `umbrel`
+  password under **Settings → Account**—especially if you plan to restrict MCP
+  scopes, since `APP_PASSWORD` is also the default `/mcp` bearer token.
 
 
   2. Registration is invite-only (`REGISTRATION_MODE=invite-only`): create
@@ -51,12 +52,15 @@ description: >-
   <APP_PASSWORD>`.
 
 
-  To restrict the MCP server to specific projects or read-only scopes, create a
-  scoped `tdm_` token in **Settings → API tokens**, paste it into
-  `TASKS_API_TOKEN` in this app's Umbrel settings, and revoke the initial
-  **Umbrel MCP** token. REST API clients use `https://<device>.local:4399/api/v1`
-  with a `tdc_` or `tdm_` token, and other apps on this Umbrel can reach MCP
-  internally at `http://yakitori-conatus_mcp_1:3001/mcp`.
+  To restrict the MCP server to specific projects or read-only scopes, change
+  the `umbrel` admin password first, create a scoped `tdm_` token in
+  **Settings → API tokens**, paste it into `TASKS_API_TOKEN` in this app's
+  Umbrel settings, and revoke the initial **Umbrel MCP** token. You can also
+  rotate `MCP_BEARER_TOKEN` independently in app settings. REST API clients use
+  `https://<device>.local:4399/api/v1` with a `tdc_` or `tdm_` token, and other
+  apps on this Umbrel can reach MCP internally at
+  `http://yakitori-conatus_mcp_1:3001/mcp` with `Authorization: Bearer
+  <APP_PASSWORD>` (or your custom `MCP_BEARER_TOKEN`).
 
 
   ⚠️ GOOD TO KNOW
@@ -65,7 +69,7 @@ description: >-
   umbrelOS 2.0 or newer is required. Every web page, sign-in, invite
   registration (`/register`), and native device approval (`/device-login`) stay
   behind Umbrel's login. Only `/mcp` (POST, authenticated with `Bearer
-  <APP_PASSWORD>`), `/api/v1/*` (authenticated by Conatus session or scoped
+  <MCP_BEARER_TOKEN>`), `/api/v1/*` (authenticated by Conatus session or scoped
   `tdc_`/`tdm_` tokens, plus `/api/v1/openapi.json` and rate-limited mobile
   token exchange at `/api/v1/auth/device-token`), and `/api/ical/*` (192-bit
   per-user calendar feed token) bypass Umbrel's login. Because Umbrel forwards
@@ -73,12 +77,15 @@ description: >-
   across your network. Cloud-hosted MCP connectors cannot reach a `.local` or
   LAN address—connect from clients on your network or tailnet. All database
   state, S3 attachments, daily database dumps (`data/backups`), and MCP token
-  state live under `data/`.
+  state live under `data/` (note that moving app data to an external drive or
+  network share excludes it from Umbrel's automatic backups).
 releaseNotes: >-
-  Initial Umbrel package of Conatus 1.6.0 and Conatus MCP 0.4.0 (amd64 and
-  arm64), with PostgreSQL 17, RustFS S3 attachment storage, daily database
-  backups, offline PWA support over HTTPS, iCal feeds, REST API v1, and
-  zero-config Streamable HTTP MCP.
+  Hardening and reliability update for Conatus 1.6.0: decouples the web router
+  from the MCP container so a misconfigured TASKS_API_TOKEN cannot lock out the
+  web UI; runs RustFS unprivileged (uid 1000) with logs to stdout and an
+  automatic pre-start ownership migration; makes daily pg_dump backups atomic
+  and restart-safe so settings restarts do not prune 7-day history; hardens MCP
+  auto-token setup and adds MCP_BEARER_TOKEN and MCP_ALLOWED_ORIGINS settings.
 developer: Nojus Morkūnas
 website: https://useconatus.com
 dependencies: []
@@ -120,6 +127,18 @@ environment:
     note: >-
       Optional scoped tdm_ token from Conatus Settings → API tokens for the
       bundled /mcp server. Leave empty to use the auto-provisioned Umbrel MCP token.
+  - name: MCP_BEARER_TOKEN
+    services:
+      - mcp
+    note: >-
+      Bearer token required by clients calling /mcp. Leave unset to use Umbrel's
+      APP_PASSWORD, or set an independent secret to separate MCP auth from login.
+  - name: MCP_ALLOWED_ORIGINS
+    services:
+      - mcp
+    note: >-
+      Comma-separated browser Origin values allowed to call /mcp (CLI MCP clients
+      send no Origin). Leave unset for https/http on <device>.local:4399.
   - name: PUSH_ALLOW_PRIVATE_NETWORKS
     default: "0"
     options: ["0", "1"]

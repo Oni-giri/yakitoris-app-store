@@ -13,10 +13,11 @@
 #        (trustHost: true) adapts to whichever host you open it from.
 #   2. Whitelist audit (checked against Conatus v1.6.0 proxy.ts & app/api/*, and
 #      conatus-mcp v0.4.0 src/http.ts):
-#      - /mcp,/mcp/*: called by MCP clients (Claude Code, Cursor, Antigravity,
+#      - /mcp: called by MCP clients (Claude Code, Cursor, Antigravity,
 #        OpenCode). Router enforces POST on exact /mcp, strips Cookie, and drops
-#        /mcp/* with 404; conatus-mcp checks Authorization: Bearer <APP_PASSWORD>
-#        with timingSafeEqual on every request.
+#        /mcp/* with 404; conatus-mcp checks Authorization: Bearer <token>
+#        (default APP_PASSWORD, overridable via MCP_BEARER_TOKEN) with
+#        timingSafeEqual on every request.
 #      - /api/v1,/api/v1/*: called by the Conatus Android app, REST scripts, and
 #        the browser offline sync engine. proxy.ts + requireApiActor() enforce a
 #        valid session or scoped Bearer tdc_/tdm_ token on every route except
@@ -43,8 +44,10 @@
 #   4. Sibling services use full Umbrel container names (yakitori-conatus_<svc>_1)
 #      because umbrel_main_network is shared across all apps.
 #   5. Uses RustFS 1.0.0 (Apache-2.0, lightweight Rust S3 server) instead of
-#      Silo for attachment and avatar storage (console disabled, S3_REGION set
-#      to us-east-1). Durable state lives only under
+#      Silo for attachment and avatar storage. Runs unprivileged as 1000:1000
+#      with console disabled, RUSTFS_OBS_LOG_DIRECTORY="" (logs to stdout,
+#      avoiding the image's UID 10001 /logs dir), RUSTFS_OBS_LOGGER_LEVEL=error,
+#      and S3_REGION=us-east-1. Durable state lives only under
 #      APP_DATA_DIR/data/{db,s3,backups,mcp}.
 #   6. Next.js telemetry and Conatus beta invite pop-ups are disabled. Every
 #      image is pinned to a release tag and multi-arch (amd64 + arm64) digest.
@@ -64,8 +67,8 @@ services:
     depends_on:
       app:
         condition: service_healthy
-      mcp:
-        condition: service_healthy
+    # Do not gate router on mcp: a malformed TASKS_API_TOKEN override should
+    # only affect /mcp (502), never lock the user out of the Conatus web UI.
     entrypoint:
       - /bin/sh
       - -c
@@ -116,6 +119,7 @@ services:
                 }
                 client_max_body_size 2m;
                 proxy_set_header Host $$http_host;
+                proxy_set_header X-Forwarded-Host $$http_host;
                 proxy_set_header X-Real-IP $$remote_addr;
                 proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
                 proxy_set_header X-Forwarded-Proto $$conatus_proto;
@@ -134,12 +138,17 @@ services:
                 return 404;
             }
 
+            location = /api/ical {
+                return 404;
+            }
+
             location ^~ /api/ical/ {
                 if ($$request_method !~ ^(GET|HEAD)$$) {
                     add_header Allow "GET, HEAD" always;
                     return 405;
                 }
                 proxy_set_header Host $$http_host;
+                proxy_set_header X-Forwarded-Host $$http_host;
                 proxy_set_header X-Real-IP $$remote_addr;
                 proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
                 proxy_set_header X-Forwarded-Proto $$conatus_proto;
@@ -152,6 +161,7 @@ services:
             location / {
                 client_max_body_size 25m;
                 proxy_set_header Host $$http_host;
+                proxy_set_header X-Forwarded-Host $$http_host;
                 proxy_set_header X-Real-IP $$remote_addr;
                 proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
                 proxy_set_header X-Forwarded-Proto $$conatus_proto;
@@ -194,14 +204,16 @@ services:
     image: rustfs/rustfs:1.0.0@sha256:8cc9801755448b71a786705ce76692c77e14936cccd87cf2fc31842e58f4d1ff
     restart: on-failure
     stop_grace_period: 1m
-    # Keep RustFS 1.0.0's runtime root user: its image /logs dir is owned by
-    # UID 10001 and not writable by 1000:1000. Only /data is bind-mounted.
-    user: "0:0"
+    user: "1000:1000"
     environment:
+      HOME: /tmp
       RUSTFS_ACCESS_KEY: conatus
       RUSTFS_SECRET_KEY: ${APP_CONATUS_S3_SECRET}
       RUSTFS_CONSOLE_ENABLE: "false"
-      RUSTFS_LOG_LEVEL: error
+      # Empty log directory sends RustFS logs to stdout instead of the image's
+      # UID 10001 /logs path, allowing unprivileged 1000:1000 execution.
+      RUSTFS_OBS_LOG_DIRECTORY: ""
+      RUSTFS_OBS_LOGGER_LEVEL: error
     volumes:
       - ${APP_DATA_DIR}/data/s3:/data
     healthcheck:
@@ -232,25 +244,30 @@ services:
       - /bin/sh
       - -c
       - |
-        if [ "$$(id -u)" = "0" ]; then
-          chown 1000:1000 /backups
-          exec gosu 1000:1000 /bin/sh -c '
-            trap "exit 0" TERM INT
-            while true; do
-              pg_dump -Fc -f "/backups/conatus-$$(date -u +%Y%m%dT%H%M%SZ).dump"
+        chown 1000:1000 /backups
+        exec gosu 1000:1000 /bin/sh -c '
+          trap "exit 0" TERM INT
+          run_dump() {
+            ts=$$(date -u +%Y%m%dT%H%M%SZ)
+            tmp="/backups/.conatus-$$ts.dump.tmp"
+            out="/backups/conatus-$$ts.dump"
+            if pg_dump -Fc -f "$$tmp" && mv -f "$$tmp" "$$out"; then
               ls -1t /backups/conatus-*.dump 2>/dev/null | tail -n +$$((BACKUP_KEEP + 1)) | xargs -r rm --
-              sleep "$$BACKUP_INTERVAL" &
-              wait $$!
-            done
-          '
-        fi
-        trap 'exit 0' TERM INT
-        while true; do
-          pg_dump -Fc -f "/backups/conatus-$$(date -u +%Y%m%dT%H%M%SZ).dump"
-          ls -1t /backups/conatus-*.dump 2>/dev/null | tail -n +$$((BACKUP_KEEP + 1)) | xargs -r rm --
-          sleep "$$BACKUP_INTERVAL" &
-          wait $$!
-        done
+            else
+              rm -f "$$tmp"
+              echo "conatus backup: pg_dump failed" >&2
+            fi
+          }
+          rm -f /backups/.conatus-*.dump.tmp
+          if ! find /backups -maxdepth 1 -name "conatus-*.dump" -mmin -720 -print -quit | grep -q .; then
+            run_dump
+          fi
+          while true; do
+            sleep "$$BACKUP_INTERVAL" &
+            wait $$!
+            run_dump
+          done
+        '
 
   migrate:
     image: ghcr.io/nojusmorkunas/conatus:1.6.0-ops@sha256:52a9e7efd4a52b9a47610f81e1dd2f6cf94fc95c89f2df1546841460c09e87c8
@@ -343,6 +360,7 @@ services:
           }
           if (!tok && process.env.CONATUS_BOOTSTRAP_PASSWORD) {
             try {
+              fs.accessSync("/data", fs.constants.W_OK);
               const res = await fetch(process.env.TASKS_BASE_URL + "/api/v1/auth/device-token", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -355,9 +373,11 @@ services:
               if (res.ok) {
                 const data = await res.json();
                 if (typeof data.token === "string" && data.token.startsWith("tdm_")) {
+                  fs.writeFileSync(tokenFile, data.token + "\n", { mode: 0o600 });
                   tok = data.token;
-                  fs.writeFileSync(tokenFile, tok + "\n", { mode: 0o600 });
                 }
+              } else {
+                console.error("Umbrel MCP auto-token setup failed: HTTP " + res.status + " (set TASKS_API_TOKEN in app settings)");
               }
             } catch (err) {
               console.error("Umbrel MCP auto-token setup skipped:", err.message);
