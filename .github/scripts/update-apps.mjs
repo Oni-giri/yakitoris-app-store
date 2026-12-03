@@ -2,11 +2,13 @@
 // Unified, PR-only autoupdate engine for Yakitori's Umbrel App Store.
 //
 // Usage:
-//   node .github/scripts/update-apps.mjs [--dry-run] [--app <app-id>] [--base <git-ref>] [--skip-check]
+//   node .github/scripts/update-apps.mjs [--dry-run] [--app <app-id>] [--base <git-ref>] [--min-age-days <N>] [--skip-check]
 //
 // Safety guarantees:
 //   - Never pushes to master; opens or updates a single rolling PR branch
 //     (`update/<app-id>`) per app.
+//   - Enforces a configurable release cooldown (`minAgeDays`, default 3 days)
+//     so freshly-cut releases soak before an update PR is opened.
 //   - Verifies every configured image via OCI Registry v2 (index digest when
 //     multi-arch; always requires linux/amd64, and linux/arm64 when
 //     requireArm64 is true).
@@ -25,6 +27,7 @@ const CONFIG_PATH = path.join(ROOT, '.github/update-config.json')
 const CHECK_SH = path.join(ROOT, '.agents/skills/packaging-yakitori-umbrel-apps/scripts/check.sh')
 
 const TIMEOUT_MS = 20_000
+const DAY_MS = 86_400_000
 const INDEX_TYPES = [
 	'application/vnd.oci.image.index.v1+json',
 	'application/vnd.docker.distribution.manifest.list.v2+json',
@@ -35,14 +38,19 @@ const SINGLE_TYPES = [
 ]
 
 function parseArgs(argv) {
-	const opts = {dryRun: false, app: '', base: 'origin/master', skipCheck: false}
+	const opts = {dryRun: false, app: '', base: 'origin/master', skipCheck: false, minAgeDays: null}
 	for (let i = 0; i < argv.length; i++) {
 		const a = argv[i]
 		if (a === '--dry-run') opts.dryRun = true
 		else if (a === '--skip-check') opts.skipCheck = true
 		else if (a === '--app') opts.app = argv[++i] ?? ''
 		else if (a === '--base') opts.base = argv[++i] ?? 'origin/master'
-		else throw new Error(`Unknown argument: ${a}`)
+		else if (a === '--min-age-days') {
+			const raw = argv[++i]
+			const n = Number(raw)
+			if (!Number.isFinite(n) || n < 0) throw new Error(`Invalid --min-age-days value: ${raw}`)
+			opts.minAgeDays = n
+		} else throw new Error(`Unknown argument: ${a}`)
 	}
 	return opts
 }
@@ -115,7 +123,7 @@ function ghHeaders() {
 	return h
 }
 
-async function resolveGithubRelease(source) {
+async function resolveGithubReleaseCandidates(source) {
 	const re = new RegExp(source.tagPattern)
 	const releases = await fetchJson(
 		`https://api.github.com/repos/${source.repo}/releases?per_page=30`,
@@ -126,14 +134,13 @@ async function resolveGithubRelease(source) {
 		if (r.draft) continue
 		if (r.prerelease && !source.includePrereleases) continue
 		const m = re.exec(r.tag_name)
-		if (m) candidates.push({ref: r.tag_name, version: m[1]})
+		if (m) candidates.push({ref: r.tag_name, version: m[1], publishedAt: r.published_at || r.created_at || null})
 	}
-	if (!candidates.length) return null
 	candidates.sort((x, y) => compareVersions(y.version, x.version))
-	return candidates[0]
+	return candidates
 }
 
-async function resolveGithubTag(source) {
+async function resolveGithubTagCandidates(source) {
 	const re = new RegExp(source.tagPattern)
 	const tags = await fetchJson(
 		`https://api.github.com/repos/${source.repo}/tags?per_page=100`,
@@ -142,14 +149,13 @@ async function resolveGithubTag(source) {
 	const candidates = []
 	for (const t of tags) {
 		const m = re.exec(t.name)
-		if (m) candidates.push({ref: t.name, version: m[1]})
+		if (m) candidates.push({ref: t.name, version: m[1], publishedAt: null, commitUrl: t.commit?.url || null})
 	}
-	if (!candidates.length) return null
 	candidates.sort((x, y) => compareVersions(y.version, x.version))
-	return candidates[0]
+	return candidates
 }
 
-async function resolveGitlabRelease(source) {
+async function resolveGitlabReleaseCandidates(source) {
 	const re = new RegExp(source.tagPattern)
 	const encoded = encodeURIComponent(source.repo)
 	const releases = await fetchJson(
@@ -158,14 +164,13 @@ async function resolveGitlabRelease(source) {
 	const candidates = []
 	for (const r of releases) {
 		const m = re.exec(r.tag_name)
-		if (m) candidates.push({ref: r.tag_name, version: m[1]})
+		if (m) candidates.push({ref: r.tag_name, version: m[1], publishedAt: r.released_at || r.created_at || null})
 	}
-	if (!candidates.length) return null
 	candidates.sort((x, y) => compareVersions(y.version, x.version))
-	return candidates[0]
+	return candidates
 }
 
-async function resolveGhcrTag(source) {
+async function resolveGhcrTagCandidates(source) {
 	const re = new RegExp(source.tagPattern)
 	const tok = await fetchJson(`https://ghcr.io/token?scope=repository:${source.repo}:pull`)
 	const data = await fetchJson(`https://ghcr.io/v2/${source.repo}/tags/list?n=500`, {
@@ -174,26 +179,124 @@ async function resolveGhcrTag(source) {
 	const candidates = []
 	for (const t of data.tags ?? []) {
 		const m = re.exec(t)
-		if (m) candidates.push({ref: t, version: m[1]})
+		if (m) candidates.push({ref: t, version: m[1], publishedAt: null})
 	}
-	if (!candidates.length) return null
 	candidates.sort((x, y) => compareVersions(y.version, x.version))
-	return candidates[0]
+	return candidates
 }
 
-async function resolveSource(source) {
+async function resolveSourceCandidates(source) {
 	switch (source.type) {
 		case 'github-release':
-			return resolveGithubRelease(source)
+			return resolveGithubReleaseCandidates(source)
 		case 'github-tag':
-			return resolveGithubTag(source)
+			return resolveGithubTagCandidates(source)
 		case 'gitlab-release':
-			return resolveGitlabRelease(source)
+			return resolveGitlabReleaseCandidates(source)
 		case 'ghcr-tag':
-			return resolveGhcrTag(source)
+			return resolveGhcrTagCandidates(source)
 		default:
 			throw new Error(`Unsupported source type: ${source.type}`)
 	}
+}
+
+async function resolveSource(source) {
+	const candidates = await resolveSourceCandidates(source)
+	return candidates[0] ?? null
+}
+
+async function resolveGhcrCreatedAt(repo, tag) {
+	const url = `https://ghcr.io/v2/${repo}/manifests/${tag}`
+	const {res, bearer} = await registryGet(url, [...INDEX_TYPES, ...SINGLE_TYPES].join(', '))
+	if (!res.ok) return null
+	const body = await res.json()
+	if (body.annotations?.['org.opencontainers.image.created']) {
+		return body.annotations['org.opencontainers.image.created']
+	}
+	let configDigest = body.config?.digest ?? null
+	if (!configDigest && Array.isArray(body.manifests)) {
+		const target =
+			body.manifests.find((m) => m.platform?.os === 'linux' && m.platform?.architecture === 'amd64') ??
+			body.manifests.find((m) => m.platform?.os && m.platform?.os !== 'unknown')
+		if (target?.annotations?.['org.opencontainers.image.created']) {
+			return target.annotations['org.opencontainers.image.created']
+		}
+		if (target?.digest) {
+			const {res: mRes} = await registryGet(
+				`https://ghcr.io/v2/${repo}/manifests/${target.digest}`,
+				SINGLE_TYPES.join(', '),
+				bearer,
+			)
+			if (mRes.ok) {
+				const mBody = await mRes.json()
+				if (mBody.annotations?.['org.opencontainers.image.created']) {
+					return mBody.annotations['org.opencontainers.image.created']
+				}
+				configDigest = mBody.config?.digest ?? null
+			}
+		}
+	}
+	if (!configDigest) return null
+	const {res: cfgRes} = await registryGet(
+		`https://ghcr.io/v2/${repo}/blobs/${configDigest}`,
+		'application/octet-stream',
+		bearer,
+	)
+	if (!cfgRes.ok) return null
+	const cfg = await cfgRes.json()
+	return cfg.created ?? null
+}
+
+async function resolveCandidatePublishedAt(source, candidate) {
+	if (candidate.publishedAt) return candidate.publishedAt
+	if (source.type === 'github-tag' && candidate.commitUrl) {
+		const commit = await fetchJson(candidate.commitUrl, ghHeaders())
+		candidate.publishedAt = commit?.commit?.committer?.date || commit?.commit?.author?.date || null
+		return candidate.publishedAt
+	}
+	if (source.type === 'ghcr-tag') {
+		candidate.publishedAt = await resolveGhcrCreatedAt(source.repo, candidate.ref)
+		return candidate.publishedAt
+	}
+	return null
+}
+
+function formatUtcTimestamp(ms) {
+	return new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
+}
+
+// Pick the newest candidate strictly newer than compareCurrent whose release
+// timestamp is at least minAgeDays old. Tracks the newest skipped candidate (if
+// any) so logs and PR summaries can report what is still soaking.
+async function selectEligibleCandidate(source, candidates, compareCurrent, minAgeDays, nowMs = Date.now()) {
+	const newer = candidates.filter((c) => compareVersions(c.version, compareCurrent) > 0)
+	if (!newer.length) return {eligible: null, newest: candidates[0] ?? null, coolingDown: null}
+	if (!minAgeDays || minAgeDays <= 0) return {eligible: newer[0], newest: newer[0], coolingDown: null}
+
+	const minAgeMs = minAgeDays * DAY_MS
+	let coolingDown = null
+	for (const c of newer) {
+		const publishedAt = await resolveCandidatePublishedAt(source, c)
+		const publishedMs = publishedAt ? Date.parse(publishedAt) : Number.NaN
+		if (!Number.isFinite(publishedMs)) {
+			if (!coolingDown) coolingDown = {candidate: c, reason: 'release timestamp unavailable for cooldown check'}
+			continue
+		}
+		const ageMs = nowMs - publishedMs
+		if (ageMs < minAgeMs) {
+			if (!coolingDown) {
+				const ageDays = Math.max(0, ageMs / DAY_MS).toFixed(1)
+				const readyAt = formatUtcTimestamp(publishedMs + minAgeMs)
+				coolingDown = {
+					candidate: c,
+					reason: `${ageDays}d / ${minAgeDays}d cooldown (ready ${readyAt})`,
+				}
+			}
+			continue
+		}
+		return {eligible: c, newest: newer[0], coolingDown}
+	}
+	return {eligible: null, newest: newer[0], coolingDown}
 }
 
 // --- OCI Registry v2 image inspection (Docker Hub + GHCR + generic) ----------
@@ -467,7 +570,7 @@ function remoteBranchAlreadyAtVersion(branch, appId, targetVersion) {
 	}
 }
 
-function openOrUpdatePr({app, latest, releaseUrl, guardRes, diffInfo, checkOutput}) {
+function openOrUpdatePr({app, latest, releaseUrl, guardRes, diffInfo, checkOutput, coolingDown}) {
 	const branch = `update/${app.id}`
 	const baseBranch = process.env.GITHUB_REF_NAME || 'master'
 
@@ -485,6 +588,9 @@ function openOrUpdatePr({app, latest, releaseUrl, guardRes, diffInfo, checkOutpu
 		const sections = [
 			`Bumps **${app.name}** to [${latest.ref}](${releaseUrl}) (pinned multi-arch image digest${app.images.length > 1 ? 's' : ''}).`,
 		]
+		if (coolingDown) {
+			sections.push(`Note: newer release \`${coolingDown.candidate.version}\` is still soaking (${coolingDown.reason}).`)
+		}
 		if (guardRes.notes.length) sections.push(guardRes.notes.join('\n\n'))
 		if (diffInfo.compareUrl) {
 			if (diffInfo.changed.length) {
@@ -531,6 +637,7 @@ function openOrUpdatePr({app, latest, releaseUrl, guardRes, diffInfo, checkOutpu
 async function main() {
 	const opts = parseArgs(process.argv.slice(2))
 	const config = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'))
+	const defaultMinAgeDays = Number.isFinite(Number(config.minAgeDays)) ? Number(config.minAgeDays) : 0
 	const apps = opts.app ? config.apps.filter((a) => a.id === opts.app) : config.apps
 	if (!apps.length) throw new Error(`No matching app in ${CONFIG_PATH} for --app=${opts.app}`)
 
@@ -553,10 +660,16 @@ async function main() {
 		const currentVersion = verMatch[1]
 		// For wrapper apps whose image tag itself contains -umbrel.N (e.g. artex), compare full string.
 		const compareCurrent = app.source.tagPattern.includes('-umbrel') ? currentVersion : stripUmbrelSuffix(currentVersion)
+		const minAgeDays =
+			opts.minAgeDays !== null
+				? opts.minAgeDays
+				: Number.isFinite(Number(app.minAgeDays))
+					? Number(app.minAgeDays)
+					: defaultMinAgeDays
 
 		try {
-			const latest = await resolveSource(app.source)
-			if (!latest) {
+			const candidates = await resolveSourceCandidates(app.source)
+			if (!candidates.length) {
 				console.log(`[SKIP] ${app.id}: no matching upstream release found`)
 				continue
 			}
@@ -570,9 +683,20 @@ async function main() {
 				}
 			}
 
-			if (compareVersions(latest.version, compareCurrent) <= 0) {
-				console.log(`[OK]   ${app.id}: current (${currentVersion}, latest=${latest.version})${notice}`)
-				summary.push(`| \`${app.id}\` | \`${currentVersion}\` | \`${latest.version}\` | Current${notice} |`)
+			const {eligible: latest, newest, coolingDown} = await selectEligibleCandidate(
+				app.source,
+				candidates,
+				compareCurrent,
+				minAgeDays,
+			)
+			if (!latest) {
+				if (coolingDown) {
+					console.log(`[WAIT] ${app.id}: ${currentVersion} -> ${coolingDown.candidate.version} cooling down (${coolingDown.reason})`)
+					summary.push(`| \`${app.id}\` | \`${currentVersion}\` | \`${coolingDown.candidate.version}\` | Cooldown: ${coolingDown.reason} |`)
+					continue
+				}
+				console.log(`[OK]   ${app.id}: current (${currentVersion}, latest=${newest.version})${notice}`)
+				summary.push(`| \`${app.id}\` | \`${currentVersion}\` | \`${newest.version}\` | Current${notice} |`)
 				continue
 			}
 
@@ -637,7 +761,7 @@ async function main() {
 				continue
 			}
 
-			openOrUpdatePr({app, latest, releaseUrl: edits.releaseUrl, guardRes, diffInfo, checkOutput: checkRes.output})
+			openOrUpdatePr({app, latest, releaseUrl: edits.releaseUrl, guardRes, diffInfo, checkOutput: checkRes.output, coolingDown})
 			summary.push(`| \`${app.id}\` | \`${currentVersion}\` | \`${latest.version}\` | PR opened/updated${guardRes.titleSuffix} |`)
 		} catch (err) {
 			console.error(`[ERR]  ${app.id}: ${err.message}`)

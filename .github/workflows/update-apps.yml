@@ -2,8 +2,10 @@ name: Check App Updates
 
 # Checks all apps listed in .github/update-config.json nightly (or a single app
 # on demand via workflow_dispatch) and opens/updates one rolling pull request
-# per app (`update/<app-id>`). Never pushes directly to master, and gates every
-# PR on `.agents/skills/packaging-yakitori-umbrel-apps/scripts/check.sh`.
+# per app (`update/<app-id>`). Waits for each upstream release to age past the
+# configured cooldown (`minAgeDays`, default 3 days) before opening a PR. Never
+# pushes directly to master, and gates every PR on
+# `.agents/skills/packaging-yakitori-umbrel-apps/scripts/check.sh`.
 
 on:
   schedule:
@@ -19,6 +21,10 @@ on:
         type: boolean
         required: false
         default: false
+      min_age_days:
+        description: "Override release cooldown delay in days (leave empty for config default: 3; use 0 for urgent fixes)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -48,6 +54,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           INPUT_APP: ${{ github.event.inputs.app }}
           INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+          INPUT_MIN_AGE_DAYS: ${{ github.event.inputs.min_age_days }}
         run: |
           set -euo pipefail
           args=(--base origin/master)
@@ -56,5 +63,8 @@ jobs:
           fi
           if [[ "${INPUT_DRY_RUN}" == "true" ]]; then
             args+=(--dry-run)
+          fi
+          if [[ -n "${INPUT_MIN_AGE_DAYS}" ]]; then
+            args+=(--min-age-days "${INPUT_MIN_AGE_DAYS}")
           fi
           node .github/scripts/update-apps.mjs "${args[@]}"
