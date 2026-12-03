@@ -22,7 +22,7 @@ services:
     command:
       - |
         export BETTER_AUTH_SECRET="$$(cat /run/secrets/auth-secret)"
-        export DATABASE_URL="postgres://doop:$$(cat /run/secrets/db-password)@db:5432/doop"
+        export DATABASE_URL="postgres://doop:$$(cat /run/secrets/db-password)@yakitori-doop_db_1:5432/doop"
         export SECRETS_ENCRYPTION_KEYS="umbrel:$$(cat /run/secrets/encryption-key)"
         exec node_modules/.bin/tsx server/index.ts
     environment:
