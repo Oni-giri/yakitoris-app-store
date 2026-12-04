@@ -1,0 +1,118 @@
+manifestVersion: 2.0
+id: yakitori-mcphub
+storage:
+  dataRoot: data
+category: ai
+name: MCPHub
+version: "1.3.5"
+tagline: One control plane for all your MCP servers, behind a single endpoint
+icon: https://raw.githubusercontent.com/samanhappy/mcphub/v1.3.5/docs/favicon.svg
+description: >-
+  MCPHub is an open-source gateway and dashboard for Model Context Protocol
+  (MCP) servers. Add local stdio servers (`npx` / `uvx`) and remote Streamable
+  HTTP or SSE servers once, organize them into groups, switch individual tools
+  on or off, and give Claude, Cursor, Codex or your own agents a single MCP
+  endpoint protected by bearer keys or OAuth. It includes a server market,
+  per-key access to groups and servers, per-user credentials, and multiple
+  user accounts.
+
+
+  This package runs MCPHub with its settings stored as files under `data/`,
+  fronted by a small nginx router. The MCPHub container runs as an unprivileged
+  user on a private network isolated from other Umbrel apps' internal
+  containers, with outbound internet access for remote servers and package
+  downloads.
+
+
+  🛠️ SET-UP INSTRUCTIONS
+
+
+  1. Open MCPHub and sign in as `admin` with the password shown by umbrelOS.
+
+
+  2. Add MCP servers from **Servers** or the **Market**, and optionally group
+  them under **Groups**.
+
+
+  3. Create a key under **Settings → Access & Auth → Keys** for each client or
+  agent.
+
+
+  🤖 AI ASSISTANTS
+
+
+  Point MCP clients at `https://<device>.local:8782/mcp` for all servers, or
+  `https://<device>.local:8782/mcp/<group>` for one group (legacy SSE clients:
+  `/sse` or `/sse/<group>`), and send `Authorization: Bearer <key>`. For
+  clients that sign in with MCP OAuth instead of a key, first switch **Enable
+  Dynamic Client Registration** (Settings → Access & Auth) off and on again
+  once: on a fresh install it shows as on but is not saved yet, and clients
+  get "Dynamic client registration is not enabled". You then approve each
+  client in the browser. Plain `http://` works on the same port for clients that do not trust
+  Umbrel's local CA. Other apps on this Umbrel can use
+  `http://yakitori-mcphub_router_1/mcp` with the same key.
+
+
+  ⚠️ GOOD TO KNOW
+
+
+  umbrelOS 2.0 or newer is required. Only the MCP endpoints (`/mcp`, `/sse`,
+  `/messages`) and the OAuth discovery, client registration, token and
+  userinfo endpoints bypass Umbrel's login; MCPHub authenticates every one of
+  them itself. Do not turn off **Enable Bearer Authentication** in MCPHub's
+  settings, or anyone on your network can use your MCP servers, and never
+  enable the routing authentication bypass (`skipAuth`), which makes every
+  caller an MCPHub admin. Per-user endpoints
+  (`/<user>/mcp/...`) stay behind Umbrel's login. Local stdio servers run
+  `npx` / `uvx` packages inside the MCPHub container: a package gets full
+  control of MCPHub (its settings, keys, secrets and admin account) and
+  network access to your LAN and this Umbrel's app ports, so only add
+  packages you trust. Smart routing and the activity log need PostgreSQL,
+  which this package does not include. To use another Umbrel app's MCP server, add
+  it as `http://host.docker.internal:<port>/mcp`. Cloud MCP clients cannot
+  reach a `.local` or LAN address; use your tailnet for remote access. The
+  admin password is only set on first start: if you change it in MCPHub,
+  umbrelOS keeps showing the original one. Back up `data/mcphub`, which holds
+  your servers, keys and the encryption key for saved credentials.
+releaseNotes: >-
+  Initial Umbrel package of MCPHub 1.3.5 (amd64 and arm64), with file-based
+  settings, a seeded admin account, bearer-key and OAuth-protected MCP
+  endpoints, and stdio MCP servers isolated from other apps.
+developer: samanhappy
+website: https://www.mcphub.app
+dependencies: []
+repo: https://github.com/samanhappy/mcphub
+support: https://github.com/samanhappy/mcphub/issues
+port: 8782
+requiresHttps: true
+gallery:
+  - https://raw.githubusercontent.com/samanhappy/mcphub/v1.3.5/assets/dashboard.png
+  - https://raw.githubusercontent.com/samanhappy/mcphub/v1.3.5/assets/group.png
+path: ""
+defaultUsername: admin
+deterministicPassword: true
+defaultShell: server
+backupIgnore:
+  - data/cache/*
+  - data/home/.npm/*
+folderAccess:
+  - id: files
+    name: Shared folder for stdio MCP servers
+    note: >-
+      Optional folder mounted read-only at /workspace inside MCPHub, for local
+      stdio MCP servers such as @modelcontextprotocol/server-filesystem.
+    mounts:
+      - service: server
+        targetPath: /workspace
+        readOnly: true
+environment:
+  - name: DEFAULT_REQUEST_TIMEOUT
+    default: "60000"
+    services:
+      - server
+    note: >-
+      Milliseconds MCPHub waits for an MCP server to answer a request (default
+      60000). Raise it on a Raspberry Pi if slow tools or first-run npx/uvx
+      downloads time out.
+submitter: Yakitori
+submission: https://github.com/Oni-giri/yakitoris-app-store
