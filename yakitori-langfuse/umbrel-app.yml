@@ -1,0 +1,106 @@
+manifestVersion: 2.0
+id: yakitori-langfuse
+storage:
+  dataRoot: data
+category: ai
+name: Langfuse
+version: "4.94.0"
+tagline: Open-source AI engineering platform for tracing, evals, prompts, and MCP
+icon: https://raw.githubusercontent.com/langfuse/langfuse/v4.94.0/web/public/icon.svg
+description: >-
+  Langfuse is an open-source AI engineering and observability platform for
+  tracing LLM and agent calls (including OpenTelemetry), managing versioned
+  prompts and datasets, running evaluations, and inspecting costs and latency.
+
+
+  This package runs Langfuse web and worker alongside ClickHouse 26.3,
+  PostgreSQL 17, Redis 7.4, and MinIO behind a single-origin HTTPS router, with
+  per-device secrets derived by Umbrel and upstream telemetry disabled.
+
+
+  🛠️ SET-UP INSTRUCTIONS
+
+
+  Open Langfuse at https://<device>.local:8776 and create your account,
+  organization, and first project. Generate a Public Key (`pk-lf-...`) and
+  Secret Key (`sk-lf-...`) under **Settings → API Keys** to send traces from
+  the Python/JS SDKs or OpenTelemetry (`https://<device>.local:8776/api/public/otel`).
+
+
+  After creating your account, you can set `AUTH_DISABLE_SIGNUP=true` in Umbrel
+  App Settings to close self-service registration. If you access Langfuse over
+  Tailscale or a custom address, set `NEXTAUTH_URL` in App Settings to match so
+  logins and presigned media/export links stay on the same origin.
+
+
+  🤖 AI ASSISTANTS
+
+
+  Langfuse includes a built-in Streamable HTTP MCP server at
+  `https://<device>.local:8776/api/public/mcp` (HTTP Basic Auth using your
+  project's `pk-lf-...` username and `sk-lf-...` password). Only clients on
+  your local network or tailnet can reach it. If your MCP client connects by
+  LAN IP or Tailscale hostname rather than `NEXTAUTH_URL`, add that host to
+  `LANGFUSE_MCP_ALLOWED_HOSTS` in App Settings.
+
+
+  ⚠️ GOOD TO KNOW
+
+
+  umbrelOS 2.0 or newer is required. This is a 6-service stack (including
+  ClickHouse) that needs roughly 4–8 GB of free RAM; on arm64 hardware,
+  ClickHouse requires an ARMv8.2+ CPU (works on x86_64 and modern arm64).
+
+
+  All UI pages and session routes stay behind Umbrel's login; do not turn off
+  "Require Umbrel login" while `AUTH_DISABLE_SIGNUP` is `false`. Only
+  `/api/public/*` (SDK/OTel/MCP, authenticated by Langfuse API keys; Slack
+  OAuth routes and Next.js Server Action headers are blocked),
+  `/api/well-known/mcp.json`, and `/langfuse/*` (private S3 bucket
+  authenticated by AWS SigV4 presigned URLs) bypass Umbrel's login. SDKs
+  connecting over plain HTTP still receive `https://` presigned URLs for
+  multimodal media uploads unless the client trusts Umbrel's local CA.
+releaseNotes: >-
+  Initial Umbrel package of Langfuse 4.94.0 (amd64 and arm64) with ClickHouse
+  26.3, PostgreSQL 17, Redis 7.4, MinIO, single-origin HTTPS routing for
+  presigned S3 media/exports, and the built-in Streamable HTTP MCP server.
+developer: Langfuse
+website: https://langfuse.com
+dependencies: []
+repo: https://github.com/langfuse/langfuse
+support: https://github.com/langfuse/langfuse/issues
+port: 8776
+requiresHttps: true
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+backupIgnore:
+  - data/clickhouse-logs/*
+environment:
+  - name: NEXTAUTH_URL
+    services:
+      - router
+      - web
+      - worker
+    note: >-
+      Public URL for logins, links, and S3 presigned uploads/exports. Leave
+      unset for https://<device>.local:8776, or set your Tailscale/LAN https
+      address.
+  - name: LANGFUSE_MCP_ALLOWED_HOSTS
+    services:
+      - web
+    note: >-
+      Comma-separated extra hostnames allowed to call /api/public/mcp (for
+      example a LAN IP or *.ts.net host beyond NEXTAUTH_URL).
+  - name: AUTH_DISABLE_SIGNUP
+    default: "false"
+    options:
+      - "false"
+      - "true"
+    services:
+      - web
+    note: >-
+      Set to true after creating your account to block new sign-ups.
+submitter: Yakitori
+submission: https://github.com/Oni-giri/yakitoris-app-store
