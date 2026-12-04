@@ -104,7 +104,7 @@ Verify ownership after the first start and after a restart. Exec into the contai
 ## Healthchecks, ordering, shutdown
 
 - **Healthchecks:** every service that another service waits on gets a `healthcheck` with:
-  - `start_period`, generous enough for first boot on a Raspberry Pi, where initdb and migrations run: 30–120 s
+  - `start_period`, generous enough for first boot when initdb and migrations run: 30–120 s
   - `interval`, `timeout` and `retries`
 - **Probe `127.0.0.1`, not `localhost`**, which may resolve to `::1` while the app listens on IPv4 only. Use only tools that exist in the image (`wget`, `curl`, `pg_isready`, `redis-cli`, or `node -e`).
 - **Postgres probe:** `pg_isready -h 127.0.0.1 -U <user> -d <db>`. Use TCP, because on first boot the image runs a temporary socket-only server, and a socket probe passes too early.
@@ -157,6 +157,5 @@ Package files other than compose, `exports.sh`, top-level `*.template`, `torrc` 
 
 ## Resource behaviour
 
-- **Targets.** The app must run on a Raspberry Pi 4/5 with about 4 GB of RAM, alongside other apps.
-- **Memory.** Tune or cap memory-hungry defaults: JVM heap, Postgres `shared_buffers` auto-tuning, Elasticsearch, worker counts.
+- **Memory.** Tune or cap memory-hungry defaults (JVM heap, Postgres `shared_buffers` auto-tuning, Elasticsearch, worker counts) so the app coexists cleanly with other apps.
 - **Telemetry.** Disable upstream telemetry and analytics in the package (for example `DO_NOT_TRACK=1` and app-specific flags), and say so in the header comment.

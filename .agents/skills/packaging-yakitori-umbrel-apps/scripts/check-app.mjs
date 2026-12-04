@@ -576,7 +576,7 @@ class Checker {
 			const testText = strings(config.healthcheck?.test).join(' ')
 			if (/\blocalhost\b/.test(testText)) svcWarn('compose.healthcheck_localhost', `\`${name}\` healthcheck uses localhost, which may resolve to ::1; use 127.0.0.1.`, 'localhost')
 			if (config.healthcheck && config.healthcheck.disable !== true && !config.healthcheck.start_period && !/\bCMD-SHELL\b.*true\b/.test(testText)) {
-				svcWarn('compose.healthcheck_start_period', `\`${name}\` healthcheck has no start_period; first boot on a Raspberry Pi can be slow.`, 'healthcheck:')
+				svcWarn('compose.healthcheck_start_period', `\`${name}\` healthcheck has no start_period; first boot can be slow during initdb or migrations.`, 'healthcheck:')
 			}
 			for (const dep of dependsOn(config)) {
 				const target = services[dep.name]

@@ -98,7 +98,7 @@ Two consequences:
   3. Delete `app-data/<id>` and the moved data root.
   
   The `pre-uninstall` and `post-uninstall` hooks **never run**. The Tor hidden-service directory is kept.
-- **Boot.** Every auto-start app starts **concurrently**, with no limit. Design startup to survive a slow Raspberry Pi with 20 other apps booting at the same time: long `start_period`s, retries, no hard startup deadlines.
+- **Boot.** Every auto-start app starts **concurrently**, with no limit. Design startup to survive 20 other apps booting at the same time: long `start_period`s, retries, no hard startup deadlines.
 - **No timeouts.** Script runs have none, so a hanging hook or entrypoint blocks the lifecycle forever.
 - **Image sweep.** It runs after install, update and uninstall, and 10 minutes after boot. It deletes every image that no installed app's compose references. Images an app pulls itself at runtime get deleted while unused.
 

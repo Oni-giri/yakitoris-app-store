@@ -74,7 +74,7 @@ Each entry is one real failure in this repository: what broke, why, and the rule
 - **A webp icon, then an SVG with masks, rendered badly.** Icons are cached by URL. **Rule:** use a flat SVG or PNG, and change the URL when you replace the icon.
 - ✔ **Invalid categories** (`productivity`, `developer-tools`). **Rule:** use the official category list.
 - ✔ **Port collisions with official apps** (ARTEX 8787 = readarr, DeepSeek Harness 8734 = kimai). If a user installs both, the second app gets no route. **Rule:** check against the official store.
-- **amd64-only images** (ARTEX, BrowserPier, Doop wrapper) fail to pull on a Raspberry Pi. **Rule:** use multi-arch images. Otherwise state it in the description and the README Arch column, and acknowledge it in the file.
+- **amd64-only images** (ARTEX, BrowserPier, Doop wrapper) fail to pull on arm64 devices. **Rule:** use multi-arch images. Otherwise state it in the description and the README Arch column, and acknowledge it in the file.
 - **Apps were removed with no recorded reason**, stranding existing installs. **Rule:** prefer `disabled: true`, and record why in the commit message.
 
 ## Automation (update workflows)
@@ -105,7 +105,7 @@ Review: yakitori-<slug>
 - [ ] Whitelist audited route by route; bypasses disclosed in description
 - [ ] Every DB/cache password-protected with derive_entropy secrets
 - [ ] Canonical URL derived, overridable, works over IP and https
-- [ ] Healthchecks + health-gated depends_on; Pi-friendly start periods
+- [ ] Healthchecks + health-gated depends_on; generous start periods
 - [ ] Version bumped for every runtime change since the last release
 - [ ] Description: setup steps, auth bypasses, host privileges, arch caveats
 ```
