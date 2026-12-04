@@ -1,0 +1,125 @@
+manifestVersion: 2.0
+id: yakitori-mcpjungle
+storage:
+  dataRoot: data
+category: ai
+name: MCPJungle
+version: "0.4.7"
+tagline: Self-hosted MCP gateway unifying all your MCP servers behind one endpoint
+icon: https://raw.githubusercontent.com/mcpjungle/MCPJungle/0.4.7/docs/images/logo.png
+description: >-
+  MCPJungle is an open-source Model Context Protocol (MCP) gateway written in
+  Go. Register your remote Streamable HTTP, SSE, and local stdio (`npx` /
+  `uvx`) MCP servers once, curate smaller subsets of tools into Tool Groups so
+  agents stay focused, and point Claude, Cursor, Codex, or your own AI agents
+  at a single unified MCP endpoint.
+
+
+  This package runs MCPJungle's `stdio` image (bundling Node.js 20 `npx` and
+  `uv`/`uvx`) with SQLite persistence under `data/db`, fronted by a hardened
+  nginx router that keeps the built-in Beta Web Dashboard behind Umbrel's login
+  and protects all MCP endpoints with a Bearer token.
+
+
+  🛠️ SET-UP INSTRUCTIONS
+
+
+  1. Open MCPJungle over `https://` to launch the Web Dashboard (protected by
+  Umbrel's login).
+
+
+  2. Click **Register Server** to add remote HTTP/SSE MCP servers (including
+  OAuth-authenticated servers) or local `npx` / `uvx` stdio servers, then toggle
+  individual tools or create **Tool Groups** for specific agents.
+
+
+  3. For CLI-only operations (such as editing existing servers/groups or
+  test-invoking tools), open this app's container terminal in Umbrel and run
+  `/mcpjungle ...` directly.
+
+
+  🤖 AI ASSISTANTS
+
+
+  Connect MCP clients to `https://<device>.local:8781/mcp` (Streamable HTTP) or
+  `https://<device>.local:8781/sse` (legacy SSE), or to a Tool Group endpoint
+  such as `https://<device>.local:8781/v0/groups/<group>/mcp`. Send
+  `Authorization: Bearer <app-password>` using the per-device password shown by
+  umbrelOS. Plain `http://` works on the same port for clients that do not trust
+  Umbrel's local CA.
+
+
+  Other apps on this Umbrel can connect over the Docker network at
+  `http://yakitori-mcpjungle_router_1/mcp` using the same Bearer token.
+
+
+  ⚠️ GOOD TO KNOW
+
+
+  umbrelOS 2.0 or newer is required. MCPJungle runs in `development` mode so the
+  embedded Beta Web Dashboard is available (upstream's `enterprise` mode
+  disables the dashboard and is CLI-only); this means single-token Bearer auth
+  via the router rather than per-agent ACLs. Only `/mcp`, `/sse`, `/message`,
+  and `/v0/groups/*` bypass Umbrel's login, and the router enforces the Bearer
+  token on every valid MCP route while blocking `/api/v0/*`, `/init`,
+  `/metadata`, and `/metrics`. The MCPJungle server container runs on a private
+  bridge network isolated from other Umbrel apps (with outbound internet access
+  for remote MCP servers and `npx`/`uvx` downloads). To register another Umbrel
+  app's MCP server inside MCPJungle, use plain HTTP via
+  `http://host.docker.internal:<port>/mcp` (or `http://<lan-ip>:<port>/mcp`),
+  as `.local` hostnames and Umbrel's local CA are not trusted inside Docker.
+  Cloud MCP clients cannot reach a `.local` or LAN address—use your tailnet or
+  another tunnel for remote access, and note that upstream OAuth callbacks from
+  a `.local` address depend on the remote provider accepting non-public redirect
+  URIs. Upstream currently stores registered server tokens, headers, stdio env
+  vars, and OAuth credentials in plaintext in SQLite. Back up `data/db` and
+  `data/home` to preserve your configuration (Umbrel's built-in backups skip app
+  data moved to an external drive).
+releaseNotes: >-
+  Initial Umbrel package of MCPJungle 0.4.7 (amd64 and arm64), using the
+  `0.4.7-stdio` image (Node.js 20 `npx` + `uvx`), SQLite persistence, the
+  embedded Beta Web Dashboard, and a hardened Bearer-authenticated nginx router.
+developer: MCPJungle
+website: https://docs.mcpjungle.com
+dependencies: []
+repo: https://github.com/mcpjungle/MCPJungle
+support: https://github.com/mcpjungle/MCPJungle/issues
+port: 8781
+requiresHttps: true
+gallery:
+  - https://raw.githubusercontent.com/mcpjungle/MCPJungle/0.4.7/docs/images/dashboard-ui.png
+path: ""
+defaultUsername: ""
+deterministicPassword: true
+defaultShell: server
+backupIgnore:
+  - data/cache/*
+folderAccess:
+  - id: files
+    name: Shared folder for stdio MCP servers
+    note: >-
+      Optional folder mounted read-only at /workspace inside MCPJungle for local
+      stdio MCP servers (such as @modelcontextprotocol/server-filesystem).
+    mounts:
+      - service: server
+        targetPath: /workspace
+        readOnly: true
+environment:
+  - name: MCP_SERVER_INIT_REQ_TIMEOUT_SEC
+    default: "30"
+    services:
+      - server
+    note: >-
+      Seconds to wait for a newly registered MCP server to initialize. Raise
+      this (e.g. 90 or 120) on a Raspberry Pi when registering npx/uvx stdio
+      servers that download packages on first run.
+  - name: SESSION_IDLE_TIMEOUT_SEC
+    default: "3600"
+    services:
+      - server
+    note: >-
+      Idle timeout in seconds before closing stateful MCP server sessions
+      (default 3600 = 1 hour). Lower to free RAM on smaller devices, or set to 0
+      to disable idle cleanup.
+submitter: Yakitori
+submission: https://github.com/Oni-giri/yakitoris-app-store

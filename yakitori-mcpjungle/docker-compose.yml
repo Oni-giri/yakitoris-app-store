@@ -1,0 +1,339 @@
+# MCPJungle 0.4.7 (nginx router + MCPJungle stdio server with SQLite), adapted
+# from https://github.com/mcpjungle/MCPJungle/blob/0.4.7/docker-compose.yaml for
+# umbrelOS 2.0+:
+#   1. Uses upstream's 0.4.7-stdio multi-arch image (amd64 + arm64) with SQLite
+#      under APP_DATA_DIR/data/db instead of a separate PostgreSQL container,
+#      keeping idle RAM low on Raspberry Pi while bundling Node.js 20 (npx) and
+#      uv (uvx) for local stdio MCP servers. Persists HOME under data/home and
+#      re-creatable npm/uv caches under data/cache (excluded via backupIgnore).
+#   2. Runs in SERVER_MODE=development because upstream intentionally returns
+#      404 for the entire Web Dashboard in enterprise mode. To compensate for
+#      development mode having no built-in authentication or CSRF protection, a
+#      hardened nginx router fronts the server:
+#        - Browser dashboard routes (/, /index.html, /assets/*, /api/dashboard/*)
+#          accept connections ONLY from GATEWAY_IP (umbreld's app gateway after
+#          Umbrel login), blocking direct access from sibling containers on
+#          umbrel_main_network.
+#        - Dashboard write requests under /api/dashboard/* require a same-origin
+#          Origin matching http(s)://$http_host (blocking same-site cross-port
+#          CSRF from other Umbrel apps) and Content-Type: application/json on
+#          POST/PATCH/PUT, while leaving GET (including /api/dashboard/oauth/
+#          callback) unrestricted.
+#        - Machine-to-machine MCP endpoints (/mcp, /sse, /message, and
+#          /v0/groups/<name>/{mcp,sse,message}) require Authorization: Bearer
+#          <APP_PASSWORD> (passed via Compose secret, never in docker inspect;
+#          map_hash_bucket_size 256 accommodates Umbrel's 64-char hex password;
+#          nginx literal map matching is case-insensitive, matching RFC 6750
+#          bearer schemes while preserving full 256-bit hex entropy), strip
+#          Cookie/Authorization before forwarding, and disable buffering for
+#          long-lived streams.
+#        - The CLI REST API (/api/v0/*), /init, /metrics, and /metadata are not
+#          exposed through the router at all (return JSON 404). Thus an agent
+#          holding the MCP Bearer token can only call registered tools/prompts/
+#          resources—never register stdio servers or read upstream bearer tokens
+#          from /api/v0/server_configs. CLI commands run locally via Umbrel's
+#          container terminal (defaultShell: server).
+#   3. Network isolation: server attaches ONLY to a private bridge network
+#      ("mcpjungle", non-internal so remote MCP servers, OAuth, and npx/uvx
+#      downloads still work) with extra_hosts host.docker.internal:host-gateway
+#      for registering other Umbrel apps over plain HTTP on their host ports.
+#      Only router bridges umbrel_main_network ("default") and "mcpjungle",
+#      preventing sibling Umbrel apps from reaching the unauthenticated server
+#      directly and preventing stdio child processes from reaching neighboring
+#      apps' internal containers.
+#   4. Whitelist audit (verified against 0.4.7 internal/api/server.go):
+#      - Callers: MCP clients (Claude, Cursor, Codex, agents) that cannot hold
+#        an Umbrel login cookie.
+#      - Auth: router enforces Bearer <APP_PASSWORD> on /mcp, /sse, /message,
+#        and /v0/groups/<valid-name>/{mcp,sse,message}. Any other path under
+#        /v0/groups/* returns JSON 404.
+#      - Encoded paths: router carries the verbatim gateway.md encoded-path
+#        guard and uses proxy_pass without a URI part.
+#      - Dashboard UI, /api/dashboard/* (including /api/dashboard/oauth/callback),
+#        and everything else stay behind Umbrel login (and/or return 404).
+#   5. Server runs as uid/gid 1000:1000 with init: true (to reap stdio child
+#      processes), cap_drop: [ALL], no-new-privileges:true, and zero secrets in
+#      its environment so spawned stdio tools cannot read Umbrel secrets.
+#   6. PROXY_TIMEOUT is left unset so long-lived MCP SSE / Streamable HTTP
+#      streams are not cut off; router sets 3600s timeouts on MCP routes and
+#      300s on /api/dashboard/* to accommodate slow first-run npx/uvx installs.
+#      SESSION_IDLE_TIMEOUT_SEC defaults to 3600 (1 hour, matching upstream's
+#      internal default) so idle stateful stdio sessions are reaped on a Pi.
+#   7. OTEL_ENABLED is off and DO_NOT_TRACK=1 suppresses CLI telemetry in
+#      spawned stdio tools.
+#   8. All images are pinned to release tags and multi-arch (amd64 + arm64)
+#      index digests.
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: yakitori-mcpjungle_router_1
+      APP_PORT: 80
+      # MCP endpoints only (global Streamable HTTP/SSE and tool-group MCP).
+      # Router enforces Bearer <APP_PASSWORD> on every valid route and returns
+      # JSON 404 for anything else under /v0/groups/*. See header item 4.
+      PROXY_AUTH_WHITELIST: "/mcp,/sse,/message,/v0/groups,/v0/groups/*"
+
+  # Hardened front door bridging umbrel_main_network and the private mcpjungle
+  # network. Inlined (NGINX_CONF) so Umbrel updates always apply config changes.
+  router:
+    image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    restart: on-failure
+    stop_grace_period: 30s
+    depends_on:
+      server:
+        condition: service_healthy
+    networks:
+      - default
+      - mcpjungle
+    mem_limit: 128m
+    pids_limit: 128
+    # yakitori-allow: access.security_opt hardening only (no-new-privileges:true drops privilege escalation)
+    security_opt:
+      - no-new-privileges:true
+    secrets:
+      - mcp_token
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        token="$$(tr -d '\r\n' < /run/secrets/mcp_token)"
+        if [ -z "$$token" ]; then
+          echo "mcpjungle router: mcp_token secret is empty; refusing to start" >&2
+          exit 1
+        fi
+        escaped_token="$$(printf '%s' "$$token" | sed "s/\\\\/\\\\\\\\/g; s/'/\\\\'/g")"
+        gw="$${OWNER_GATEWAY_IP:-10.21.0.1}"
+        if ! printf '%s' "$$gw" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?$$'; then
+          echo "mcpjungle router: invalid OWNER_GATEWAY_IP; falling back to 10.21.0.1" >&2
+          gw="10.21.0.1"
+        fi
+        umask 077
+        # map_hash_bucket_size must precede the map directive: Umbrel's 64-char
+        # APP_PASSWORD makes 'Bearer <token>' 71 bytes (> nginx's 64-byte default).
+        printf "map_hash_bucket_size 256;\nmap \$$http_authorization \$$mcpjungle_auth_ok {\n    default 0;\n    'Bearer %s' 1;\n}\n" "$$escaped_token" > /etc/nginx/conf.d/00-auth-map.conf
+        umask 022
+        printf "allow %s;\ndeny all;\n" "$$gw" > /etc/nginx/mcpjungle-owner-only.conf
+        printf '%s' "$$NGINX_CONF" > /etc/nginx/conf.d/default.conf
+        exec /docker-entrypoint.sh nginx -g 'daemon off;'
+    environment:
+      OWNER_GATEWAY_IP: ${GATEWAY_IP:-10.21.0.1}
+      NGINX_CONF: |
+        map $$http_x_forwarded_proto $$mcpjungle_proto {
+            ~*^https$$ https;
+            default    http;
+        }
+
+        server {
+            listen 80 default_server;
+            server_name _;
+
+            server_tokens off;
+            client_max_body_size 16m;
+            absolute_redirect off;
+            port_in_redirect off;
+
+            # Umbrel's gateway authorizes the raw path; nginx and most apps
+            # decode it first. Refuse requests that read differently once
+            # decoded: encoded unreserved characters (%61 for "a" slips past
+            # PROXY_AUTH_BLACKLIST) and dot segments next to an encoded / or \
+            # (/mcp/..%2Fadmin leaves a whitelisted prefix).
+            if ($$request_uri ~* "^[^?]*(%(2d|2e|3[0-9]|4[1-9a-f]|5[0-9af]|6[1-9a-f]|7[0-9ae])|(/|%2f|%5c)\.\.?(%2f|%5c)|(%2f|%5c)\.\.?(/|\?|$$))") {
+                return 400;
+            }
+
+            resolver 127.0.0.11 valid=30s ipv6=off;
+            set $$mcpjungle_server yakitori-mcpjungle_server_1:8080;
+
+            proxy_http_version 1.1;
+            proxy_set_header Host $$http_host;
+            proxy_set_header X-Forwarded-Host $$http_host;
+            proxy_set_header X-Real-IP $$remote_addr;
+            proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $$mcpjungle_proto;
+            proxy_set_header Connection "";
+
+            error_page 401 = @unauthorized;
+            location @unauthorized {
+                default_type application/json;
+                add_header WWW-Authenticate 'Bearer realm="MCPJungle"' always;
+                return 401 '{"error":"missing or invalid bearer token"}';
+            }
+
+            # Loopback-only liveness probe verifying both router and server.
+            location = /health {
+                allow 127.0.0.1;
+                deny all;
+                access_log off;
+                proxy_pass http://$$mcpjungle_server;
+            }
+
+            # Global MCP endpoints (Streamable HTTP and SSE): Bearer token only.
+            location ~ ^/(mcp|sse|message)/?$$ {
+                if ($$mcpjungle_auth_ok = 0) {
+                    return 401;
+                }
+                proxy_http_version 1.1;
+                proxy_set_header Host $$http_host;
+                proxy_set_header X-Forwarded-Host $$http_host;
+                proxy_set_header X-Real-IP $$remote_addr;
+                proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $$mcpjungle_proto;
+                proxy_set_header Connection "";
+                proxy_set_header Cookie "";
+                proxy_set_header Authorization "";
+                proxy_request_buffering off;
+                proxy_buffering off;
+                proxy_read_timeout 3600s;
+                proxy_send_timeout 3600s;
+                proxy_pass http://$$mcpjungle_server;
+            }
+
+            # Tool-group MCP endpoints (Streamable HTTP and SSE): Bearer token only.
+            # Group name pattern matches upstream ValidGroupName.
+            location ~ ^/v0/groups/[A-Za-z0-9][A-Za-z0-9_-]*/(mcp|sse|message)/?$$ {
+                if ($$mcpjungle_auth_ok = 0) {
+                    return 401;
+                }
+                proxy_http_version 1.1;
+                proxy_set_header Host $$http_host;
+                proxy_set_header X-Forwarded-Host $$http_host;
+                proxy_set_header X-Real-IP $$remote_addr;
+                proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $$mcpjungle_proto;
+                proxy_set_header Connection "";
+                proxy_set_header Cookie "";
+                proxy_set_header Authorization "";
+                proxy_request_buffering off;
+                proxy_buffering off;
+                proxy_read_timeout 3600s;
+                proxy_send_timeout 3600s;
+                proxy_pass http://$$mcpjungle_server;
+            }
+
+            # Browser dashboard and its API: only reachable through Umbrel's
+            # app gateway (after Umbrel login), never directly from sibling
+            # containers on umbrel_main_network.
+            location = / {
+                include /etc/nginx/mcpjungle-owner-only.conf;
+                proxy_pass http://$$mcpjungle_server;
+            }
+
+            location = /index.html {
+                include /etc/nginx/mcpjungle-owner-only.conf;
+                proxy_pass http://$$mcpjungle_server;
+            }
+
+            location ^~ /assets/ {
+                include /etc/nginx/mcpjungle-owner-only.conf;
+                proxy_pass http://$$mcpjungle_server;
+            }
+
+            location ^~ /api/dashboard/ {
+                include /etc/nginx/mcpjungle-owner-only.conf;
+                default_type application/json;
+
+                # Block same-site cross-port CSRF from other Umbrel apps:
+                # non-GET/HEAD requests must carry a same-host-and-port Origin,
+                # and POST/PATCH/PUT must declare application/json (Gin's
+                # ShouldBindJSON otherwise accepts text/plain simple requests).
+                set $$csrf_fail 0;
+                if ($$request_method !~ ^(GET|HEAD)$$) {
+                    set $$csrf_fail 1;
+                }
+                if ($$http_origin = "https://$$http_host") {
+                    set $$csrf_fail 0;
+                }
+                if ($$http_origin = "http://$$http_host") {
+                    set $$csrf_fail 0;
+                }
+                if ($$csrf_fail = 1) {
+                    return 403 '{"error":"invalid or missing origin"}';
+                }
+
+                set $$ct_fail 0;
+                if ($$request_method ~ ^(POST|PATCH|PUT)$$) {
+                    set $$ct_fail 1;
+                }
+                if ($$content_type ~* "^application/json(;|\s|$$)") {
+                    set $$ct_fail 0;
+                }
+                if ($$ct_fail = 1) {
+                    return 415 '{"error":"content-type must be application/json"}';
+                }
+
+                # Allow slow first-time npx/uvx downloads during server registration.
+                proxy_read_timeout 300s;
+                proxy_pass http://$$mcpjungle_server;
+            }
+
+            # CLI REST API (/api/v0/*), /init, /metrics, /metadata and unknown
+            # paths are not exposed through the router.
+            location / {
+                default_type application/json;
+                return 404 '{"error":"Not found"}';
+            }
+        }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  server:
+    image: ghcr.io/mcpjungle/mcpjungle:0.4.7-stdio@sha256:4eae32ecba23e2970413a320ae1f0457f9f7dac1ee39c2b3f34f48753e918e33
+    restart: on-failure
+    init: true
+    stop_grace_period: 30s
+    user: "1000:1000"
+    working_dir: /data/home
+    cap_drop:
+      - ALL
+    # yakitori-allow: access.security_opt hardening only (no-new-privileges:true drops privilege escalation)
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 512
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - mcpjungle
+    environment:
+      PORT: "8080"
+      SERVER_MODE: development
+      SQLITE_DB_PATH: /data/db/mcpjungle.db
+      OTEL_ENABLED: "false"
+      MCP_SERVER_INIT_REQ_TIMEOUT_SEC: "30"
+      SESSION_IDLE_TIMEOUT_SEC: "3600"
+      HOME: /data/home
+      XDG_CACHE_HOME: /data/cache
+      NPM_CONFIG_CACHE: /data/cache/npm
+      UV_CACHE_DIR: /data/cache/uv
+      UV_PYTHON_INSTALL_DIR: /data/cache/uv-python
+      UV_TOOL_DIR: /data/cache/uv-tools
+      DO_NOT_TRACK: "1"
+    volumes:
+      - ${APP_DATA_DIR}/data/db:/data/db
+      - ${APP_DATA_DIR}/data/home:/data/home
+      - ${APP_DATA_DIR}/data/cache:/data/cache
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+secrets:
+  mcp_token:
+    environment: APP_PASSWORD
+
+# Private bridge network for MCPJungle server and its nginx router only. Not
+# `internal`: MCPJungle needs outbound internet access for remote MCP servers,
+# upstream OAuth, and npx/uvx downloads. Docker drops traffic between bridge
+# networks, so sibling apps on umbrel_main_network cannot reach the
+# unauthenticated server directly, and stdio child processes cannot reach other
+# apps' containers.
+# yakitori-allow: compose.networks isolates unauthenticated dev-mode server and stdio runners from other apps
+networks:
+  mcpjungle: {}
