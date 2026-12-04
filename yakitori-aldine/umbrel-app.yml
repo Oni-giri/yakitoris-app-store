@@ -4,9 +4,9 @@ storage:
   dataRoot: data
 category: files
 name: Aldine
-version: "1.25.0"
+version: "1.26.0"
 tagline: Write LaTeX together, with git, Zotero, and AI assistants
-icon: https://raw.githubusercontent.com/trahloff/Aldine/v1.25.0/brand/icon.svg
+icon: https://raw.githubusercontent.com/trahloff/Aldine/v1.26.0/brand/icon.svg
 description: >-
   Aldine is an open-source collaborative LaTeX editor and an Overleaf
   alternative for papers, theses, and reports. Several people can edit at once
@@ -68,11 +68,8 @@ description: >-
   (`https://<tailscale-ip>:8480`) or your `tailscale serve` address instead,
   set ALDINE_PUBLIC_URL in this app's settings.
 releaseNotes: >-
-  Initial Umbrel package of Aldine 1.25.0 (amd64 and arm64), with upstream's
-  sandboxed compiler, a built-in MCP server for AI assistants, and optional
-  accounts, AI error fix, and email settings. New in 1.25.0: project memory,
-  four Markdown files assistants read first and keep current, with an
-  "Article with project memory" template.
+  Updates Aldine to 1.26.0. See what changed upstream:
+  https://github.com/trahloff/Aldine/releases/tag/v1.26.0
 developer: Tobias Rahloff
 website: https://aldine.dev
 dependencies: []
@@ -81,12 +78,12 @@ support: https://github.com/trahloff/Aldine/issues
 port: 8480
 requiresHttps: true
 gallery:
-  - https://raw.githubusercontent.com/trahloff/Aldine/v1.25.0/e2e/shots/editor-light.png
-  - https://raw.githubusercontent.com/trahloff/Aldine/v1.25.0/e2e/shots/visual-light.png
-  - https://raw.githubusercontent.com/trahloff/Aldine/v1.25.0/e2e/shots/review-light.png
-  - https://raw.githubusercontent.com/trahloff/Aldine/v1.25.0/e2e/shots/branches-light.png
-  - https://raw.githubusercontent.com/trahloff/Aldine/v1.25.0/e2e/shots/zotero-light.png
-  - https://raw.githubusercontent.com/trahloff/Aldine/v1.25.0/e2e/shots/history-light.png
+  - https://raw.githubusercontent.com/trahloff/Aldine/v1.26.0/e2e/shots/editor-light.png
+  - https://raw.githubusercontent.com/trahloff/Aldine/v1.26.0/e2e/shots/visual-light.png
+  - https://raw.githubusercontent.com/trahloff/Aldine/v1.26.0/e2e/shots/review-light.png
+  - https://raw.githubusercontent.com/trahloff/Aldine/v1.26.0/e2e/shots/branches-light.png
+  - https://raw.githubusercontent.com/trahloff/Aldine/v1.26.0/e2e/shots/zotero-light.png
+  - https://raw.githubusercontent.com/trahloff/Aldine/v1.26.0/e2e/shots/history-light.png
 path: ""
 defaultUsername: ""
 defaultPassword: ""
