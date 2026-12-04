@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: developer
 name: mcpspan
-version: "0.16.0-umbrel.2"
+version: "0.17.0"
 tagline: Self-hosted analytics for your MCP servers' tools, clients, and failures
 icon: https://raw.githubusercontent.com/mcpspan/mcpspan/ab876835f9b17e467031910c7bc506a6a4527cd7/docs/logo.svg
 description: >-
@@ -66,11 +66,8 @@ description: >-
   clients such as claude.ai only work if this app is reachable from the
   internet over HTTPS.
 releaseNotes: >-
-  Packaging fixes: OAuth sign-in to /mcp and Secure session cookies now work
-  through a `tailscale serve` HTTPS address set in the app's settings; a failed
-  database migration stops the start with its error instead of retrying in a
-  loop; CSV and NDJSON downloads stream without a timeout; refused methods
-  answer with an Allow header.
+  Updates mcpspan to 0.17.0. See what changed upstream:
+  https://github.com/mcpspan/mcpspan/releases/tag/core/v0.17.0
 developer: mcpspan
 website: https://mcpspan.com
 dependencies: []
