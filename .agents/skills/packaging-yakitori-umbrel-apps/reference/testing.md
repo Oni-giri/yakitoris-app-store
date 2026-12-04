@@ -28,7 +28,7 @@ Static checks prove the files are well-formed. Only an install through umbrelOS 
   It needs privileged systemd and nested Docker. Use a fresh volume per test. Finish onboarding in the browser at `http://<host>` before you install apps.
 - **No device available?** Say so explicitly in the summary and list what was not runtime-tested.
 
-**Which architecture?** Test on whatever you have and record it. arm64 (a Raspberry Pi) is where startup timeouts and memory problems show up first.
+**Which architecture?** Test on whatever you have and record it.
 
 ## Put the working copy on the device
 
