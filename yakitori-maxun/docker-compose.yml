@@ -1,4 +1,4 @@
-# Maxun 0.1.0 (backend, frontend, and Playwright browser service), adapted for
+# Maxun 0.1.1 (backend, frontend, and Playwright browser service), adapted for
 # umbrelOS 2.0+:
 #   1. nginx merges the frontend, backend, Socket.IO, and screenshot storage
 #      into one HTTPS origin, following upstream's own reverse-proxy layout.
@@ -274,7 +274,7 @@ services:
       start_period: 20s
 
   backend:
-    image: getmaxun/maxun-backend:v0.1.0@sha256:c2d43bf2089a71a24b9162dcebaec0e5e47f727fdcef9d7135625d471ac58f51
+    image: getmaxun/maxun-backend:v0.1.1@sha256:ba5fbabd4d24dc2ad8d215bd049cf63c0c3e95a03c1e0e58a5b265a9d11ef7c9
     restart: on-failure
     init: true
     stop_grace_period: 1m
@@ -342,7 +342,7 @@ services:
       start_period: 60s
 
   web:
-    image: getmaxun/maxun-frontend:v0.1.0@sha256:aa00ccdbc3851a1211a5212d7775c1d50af2c46de1c337a8dafeb1a3a7c995f9
+    image: getmaxun/maxun-frontend:v0.1.1@sha256:533b6218af983aafe7a65fb9ba48901c00b1636160d8651b9370fa37954868d8
     restart: on-failure
     init: true
     stop_grace_period: 15s

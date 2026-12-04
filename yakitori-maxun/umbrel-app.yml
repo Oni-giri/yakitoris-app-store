@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: developer
 name: Maxun
-version: "0.1.0-umbrel.1"
+version: "0.1.1"
 tagline: Turn any website into a structured API with no-code and AI robots
 icon: https://avatars.githubusercontent.com/u/139582646?s=512&v=4
 description: >-
@@ -74,14 +74,8 @@ description: >-
   managed anti-bot proxies, CAPTCHA solving, and auto robots are not part of
   the open-source edition; you can add your own proxy on the **Proxy** page.
 releaseNotes: >-
-  Hardens the browser service and fixes shutdown. Maxun's headless browser now
-  runs on a private network: other Umbrel apps can no longer reach its
-  unauthenticated control endpoint, and robots can no longer open other apps'
-  internal services. The backend now shuts down cleanly when the app stops, so
-  interrupted runs are marked failed and keep their partial data. Adds settings
-  for the document-robot Ollama model and the screenshot link address, removes
-  the one-hour gateway timeout, and corrects the OpenAI, Ollama, and webhook
-  setting descriptions.
+  Updates Maxun to 0.1.1. See what changed upstream:
+  https://github.com/getmaxun/maxun/releases/tag/v0.1.1
 developer: Maxun
 website: https://maxun.dev
 dependencies: []
