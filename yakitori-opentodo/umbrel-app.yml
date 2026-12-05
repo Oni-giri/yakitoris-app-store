@@ -4,9 +4,9 @@ storage:
   dataRoot: data
 category: files
 name: OpenTodo
-version: "1.11.0"
+version: "1.13.3"
 tagline: Local-first self-hosted task manager with CalDAV, REST API, and MCP
-icon: https://raw.githubusercontent.com/OpenTodoApp/OpenTodo/v1.11.0/brand/svg/mark-colour-square.svg
+icon: https://raw.githubusercontent.com/OpenTodoApp/OpenTodo/v1.13.3/brand/svg/mark-colour-square.svg
 description: >-
   OpenTodo is an open-source, local-first task manager you host yourself. Plan
   your day, organise projects as lists, boards, or timelines, set recurring
@@ -75,10 +75,8 @@ description: >-
   access. Back up `data/opentodo` to preserve your SQLite database,
   attachments, and keys.
 releaseNotes: >-
-  Initial Umbrel package of OpenTodo 1.11.0 (amd64 and arm64), with SQLite
-  storage, HTTPS support for PWA/E2EE (plus passkeys when OPENTODO_BASE_URL is
-  set), setup-token protected owner bootstrap, CalDAV, REST API, and the
-  built-in MCP server with OAuth 2.1 discovery.
+  Updates OpenTodo to 1.13.3. See what changed upstream:
+  https://github.com/OpenTodoApp/OpenTodo/releases/tag/v1.13.3
 developer: OpenTodo
 website: https://open-todo.app
 dependencies: []
