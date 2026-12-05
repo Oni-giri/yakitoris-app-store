@@ -1,4 +1,4 @@
-# Keeper.sh 2.34.5 "standalone" image (web UI, API, cron, worker, MCP server,
+# Keeper.sh 2.34.8 "standalone" image (web UI, API, cron, worker, MCP server,
 # PostgreSQL 17, Redis, and Caddy under s6-overlay), adapted for umbrelOS 2.0+:
 #   1. Served over Umbrel's HTTPS proxy (requiresHttps: true) at one canonical
 #      origin (exports.sh, overridable via BETTER_AUTH_URL). better-auth marks
@@ -248,7 +248,7 @@ services:
       start_period: 10s
 
   web:
-    image: ghcr.io/ridafkih/keeper-standalone:2.34.5@sha256:7b54c46b5ab7c0cc032b71620bd9e9d8a2e6d0ba83db1eef50573515a427fa71
+    image: ghcr.io/ridafkih/keeper-standalone:2.34.8@sha256:68968a187138cdb3dca9562bd88fcfdce7fce6414791d594c246038153f1534f
     restart: on-failure
     # Runs as root deliberately: s6-overlay's /init must be PID 1 as root to
     # supervise. It then drops the Keeper services to the image's keeper user

@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: automation
 name: Keeper.sh
-version: "2.34.5-umbrel.1"
+version: "2.34.8"
 tagline: Keep all your calendars in sync, with an API and MCP for AI agents
 icon: https://raw.githubusercontent.com/Oni-giri/yakitoris-app-store/master/yakitori-keeper/icon.svg
 description: >-
@@ -84,10 +84,8 @@ description: >-
   Back up this app's data: the database holds your connected accounts, and
   stored CalDAV passwords are encrypted with a key tied to this Umbrel.
 releaseNotes: >-
-  Sign-up and sign-in now work out of the box over HTTPS from `<device>.local`,
-  LAN IPs, Tailscale IPs, and `*.ts.net` addresses without manually setting
-  `TRUSTED_ORIGINS` first. Plain-HTTP page visits redirect cleanly to HTTPS
-  while API, iCal feed, and MCP routes remain reachable on both HTTP and HTTPS.
+  Updates Keeper.sh to 2.34.8. See what changed upstream:
+  https://github.com/ridafkih/keeper.sh/releases/tag/v2.34.8
 developer: Rida F'kih
 website: https://www.keeper.sh
 dependencies: []
@@ -96,9 +94,9 @@ support: https://github.com/ridafkih/keeper.sh/issues
 port: 8792
 requiresHttps: true
 gallery:
-  - https://raw.githubusercontent.com/ridafkih/keeper.sh/v2.34.5/applications/web/public/open-graph.png
-  - https://raw.githubusercontent.com/ridafkih/keeper.sh/v2.34.5/applications/web/public/product/dashboard-light.png
-  - https://raw.githubusercontent.com/ridafkih/keeper.sh/v2.34.5/applications/web/public/product/dashboard-dark.png
+  - https://raw.githubusercontent.com/ridafkih/keeper.sh/v2.34.8/applications/web/public/open-graph.png
+  - https://raw.githubusercontent.com/ridafkih/keeper.sh/v2.34.8/applications/web/public/product/dashboard-light.png
+  - https://raw.githubusercontent.com/ridafkih/keeper.sh/v2.34.8/applications/web/public/product/dashboard-dark.png
 path: ""
 defaultUsername: ""
 defaultPassword: ""
