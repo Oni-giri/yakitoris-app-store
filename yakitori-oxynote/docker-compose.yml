@@ -1,4 +1,4 @@
-# Oxynote 0.11.0 all-in-one image (Caddy, Nuxt web, Go core, auth-realtime,
+# Oxynote 0.12.2 all-in-one image (Caddy, Nuxt web, Go core, auth-realtime,
 # and an embedded PostgreSQL 18), adapted for umbrelOS 2.0+:
 #   1. Oxynote binds its browser URLs, trusted origins, session cookie domain,
 #      WebSockets, and MCP OAuth resource to one public origin (exports.sh,
@@ -47,7 +47,7 @@ services:
   # (or root); Oxynote runs as uid 65532. Reuses the already-pulled image so
   # there is no extra download; the app container itself stays non-root.
   init:
-    image: ghcr.io/oxynote/oxynote:0.11.0@sha256:02ed0f65c4d5f1f8d8cc6751a055639fa440aba9646c73c687b8d7c5d4c1fdee
+    image: ghcr.io/oxynote/oxynote:0.12.2@sha256:a3490f073b44dd3de4f1f2e27c9c3472b94520fd9dc5da0fe9b425c64b2b0668
     user: "0:0"
     entrypoint:
       - /bin/sh
@@ -58,7 +58,7 @@ services:
       - ${APP_DATA_DIR}/data:/oxynote/data
 
   web:
-    image: ghcr.io/oxynote/oxynote:0.11.0@sha256:02ed0f65c4d5f1f8d8cc6751a055639fa440aba9646c73c687b8d7c5d4c1fdee
+    image: ghcr.io/oxynote/oxynote:0.12.2@sha256:a3490f073b44dd3de4f1f2e27c9c3472b94520fd9dc5da0fe9b425c64b2b0668
     restart: on-failure
     # The launcher shuts its services down in order and flushes open
     # documents last; Docker's default 10s grace would SIGKILL that mid-flush.
@@ -88,7 +88,7 @@ services:
   # Signs in with the upstream default; if that fails with 401 the password was
   # already changed (by this job or the owner) and nothing is touched.
   bootstrap:
-    image: ghcr.io/oxynote/oxynote:0.11.0@sha256:02ed0f65c4d5f1f8d8cc6751a055639fa440aba9646c73c687b8d7c5d4c1fdee
+    image: ghcr.io/oxynote/oxynote:0.12.2@sha256:a3490f073b44dd3de4f1f2e27c9c3472b94520fd9dc5da0fe9b425c64b2b0668
     restart: on-failure
     depends_on:
       web:
