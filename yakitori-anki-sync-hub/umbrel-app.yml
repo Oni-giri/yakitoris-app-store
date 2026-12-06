@@ -1,31 +1,65 @@
-manifestVersion: 1
+manifestVersion: 2.0
 id: yakitori-anki-sync-hub
+storage:
+  dataRoot: data
 category: automation
 name: Anki Sync Hub
-version: "0.1.9"
+version: "0.1.10"
 tagline: Private Anki sync and AI deck automation
-icon: https://raw.githubusercontent.com/Oni-giri/anki-sync-hub/v0.1.9/assets/icon.svg
+icon: https://raw.githubusercontent.com/Oni-giri/anki-sync-hub/v0.1.10/assets/icon.svg
 description: >-
   Run a private Anki sync service on your Umbrel, manage sync accounts from a
   browser, call a scoped REST API from scripts, and connect AI tools through a
-  scoped MCP endpoint.
+  scoped MCP endpoint. This package runs the web control plane and streaming
+  gateway, Anki's official sync server supervisor, and an isolated REST/MCP
+  automation service backed by persistent storage under your app data folder.
 
 
-  Sign in as admin with the generated password shown in Umbrel's app details,
-  then create your first Anki sync account in the browser. No SSH,
+  🛠️ SET-UP INSTRUCTIONS
+
+
+  Sign in as `admin` with the generated password shown in Umbrel's app details,
+  then create your first Anki sync account in the browser. Copy the server URL
+  shown on the dashboard into Anki Desktop, AnkiDroid, or AnkiMobile. No SSH,
   configuration-file editing, or container restart is required.
 
 
-  This app is intended for your local network or a private Tailscale network.
-  Do not expose its plain HTTP endpoint directly to the public internet.
+  🤖 AI ASSISTANTS
+
+
+  Create a scoped per-account access token (`ash_*`) in the browser UI and open
+  the Connection guide for your Streamable HTTP MCP endpoint (`/mcp`) and REST
+  API base URL (`/api/v1`). Only clients that can reach your Umbrel over your
+  local network or a private Tailscale network can connect.
+
+
+  ⚠️ GOOD TO KNOW
+
+
+  Requires umbrelOS 2.0 or newer. This app is intended for your local network
+  or a private Tailscale network; do not expose its plain HTTP endpoint
+  directly to the public internet.
+
+
+  Non-browser protocol endpoints (`/api/v1`, `/api/v1/*`, `/sync`, `/sync/*`,
+  `/msync`, `/msync/*`, `/mcp`, and `/mcp/*`) bypass Umbrel's login gateway so
+  Anki clients, scripts, and MCP clients can connect directly. Those routes
+  enforce native Anki sync credentials or scoped bearer tokens on every
+  request. The browser UI and all admin API routes remain behind Umbrel login.
 
 
   Anki is a registered trademark of Ankitects Pty Ltd. This project is not
   affiliated with or endorsed by Ankitects.
 releaseNotes: >-
-  Adds a bearer-token REST API for listing and creating decks, searching notes,
-  and adding notes. REST and MCP share per-account read/write tokens, and the
-  connection guide now includes endpoints, an OpenAPI schema, and a cURL example.
+  Updates Anki Sync Hub to 0.1.10 with security, reliability, and packaging
+  fixes: narrows Umbrel login bypasses so admin API routes stay behind Umbrel
+  login, fixes internal service networking to use full container hostnames,
+  adds healthchecks and health-gated startup across all services, enables
+  umbrelOS 2.0 external data-root support (`storage.dataRoot`), fixes `/api/v1`
+  root proxying, backfills missing sync host keys for accounts created on older
+  versions, and hardens automation sync recovery and input validation. See what
+  changed upstream:
+  https://github.com/Oni-giri/anki-sync-hub/compare/v0.1.9...v0.1.10
 developer: Oni-giri
 website: https://github.com/Oni-giri/anki-sync-hub
 dependencies: []
@@ -36,5 +70,5 @@ gallery: []
 path: ""
 defaultUsername: admin
 deterministicPassword: true
-submitter: Oni-giri
+submitter: Yakitori
 submission: https://github.com/Oni-giri/yakitoris-app-store
