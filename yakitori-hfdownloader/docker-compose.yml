@@ -1,0 +1,78 @@
+# HuggingFace Downloader 3.4.0 (bodaay/HuggingFaceModelDownloader, web server
+# mode), adapted for umbrelOS 2.0+:
+#   1. Every page and API route stays behind Umbrel's login; nothing is
+#      whitelisted. Upstream's own basic auth stays off (it would add a second
+#      login prompt). Upstream has no API tokens, so no path may be whitelisted
+#      until it does.
+#      Whitelist audit: no whitelist, so nothing is public.
+#   2. No canonical URL or trusted-origin setting is needed: upstream accepts a
+#      browser Origin whose host equals the request Host, and the gateway keeps
+#      Host (with its port), so .local, LAN IP, Tailscale and .onion all work.
+#      --allow-origin is left unset (never "*").
+#   3. Storage modes, picked at start from whether the user chose a folder:
+#      - no folder chosen: HF cache layout under APP_DATA_DIR/data/hf-cache
+#        (Python/transformers compatible; moves with Umbrel's data-root move);
+#      - "Models folder" chosen in the app's settings (manifest folderAccess,
+#        mounted read-write at /models): --local-dir /models --export-dir /models,
+#        so new downloads land as real files in <folder>/<owner>/<repo> on that
+#        drive (readable by Ollama, llama.cpp and other apps, datasets included),
+#        and models previously downloaded into the HF cache can still be exported
+#        into <folder>/<owner>/<repo> from the Cache page. In this mode, new
+#        folder downloads do not appear on the Cache page and are managed from
+#        Files.
+#      The wrapper checks /proc/mounts for /models and adds the flag only then,
+#      so downloads never go to the container's own filesystem. (Mirror targets
+#      accept any absolute path; only ones under /models or the data mounts
+#      persist.)
+#   4. Settings saved from the web UI (HF token, endpoint, proxy, concurrency)
+#      live in ~/.config/hfdownloader.json and mirror targets in
+#      ~/.config/hfdownloader/targets.yaml; both persist under
+#      APP_DATA_DIR/data/config. The token is stored in plain text there.
+#   5. HF_TOKEN app setting (manifest environment:) is the recommended token
+#      path. Empty by default, in which case a token saved in the web UI is
+#      used. Upstream 3.4.0 bug: the Settings form pre-fills and posts back the
+#      masked token ("********abcd"), and handleUpdateSettings overwrites both
+#      the in-memory token and hfdownloader.json with it. Even when HF_TOKEN is
+#      set via Umbrel settings, saving any setting in the app UI breaks gated
+#      downloads until the app restarts (unless the token input is cleared first);
+#      a non-empty HF_TOKEN wins again on restart.
+#   6. Runs as the image's own uid 1000. Single service, no database, no
+#      secrets to derive, so no exports.sh. Image pinned to the 3.4.0 release
+#      tag and its multi-arch index digest.
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: yakitori-hfdownloader_web_1
+      APP_PORT: 8080
+
+  web:
+    image: ghcr.io/bodaay/huggingfacemodeldownloader:3.4.0@sha256:e69630776b2d4d4dc438f7f94b1d3e57b9beb2ef0ade730c2a0f38ef19d748bf
+    restart: on-failure
+    init: true
+    stop_grace_period: 30s
+    user: "1000:1000"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -- serve --addr 0.0.0.0 --port 8080 --cache-dir /home/hfdownloader/.cache/huggingface
+        if grep -q ' /models ' /proc/mounts; then
+          set -- "$$@" --local-dir /models --export-dir /models
+          echo "Models folder mounted: downloads go to /models as real files"
+        else
+          echo "No models folder chosen: downloads go to the HF cache in the app's data"
+        fi
+        exec /usr/local/bin/hfdownloader "$$@"
+    environment:
+      HOME: /home/hfdownloader
+      HF_HOME: /home/hfdownloader/.cache/huggingface
+      HF_TOKEN: ""
+    volumes:
+      - ${APP_DATA_DIR}/data/hf-cache:/home/hfdownloader/.cache/huggingface
+      - ${APP_DATA_DIR}/data/config:/home/hfdownloader/.config
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s

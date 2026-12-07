@@ -1,0 +1,84 @@
+manifestVersion: 2.0
+id: yakitori-hfdownloader
+storage:
+  dataRoot: data
+category: ai
+name: HuggingFace Downloader
+version: "3.4.0"
+tagline: Download Hugging Face models straight to your Umbrel's drive
+icon: https://raw.githubusercontent.com/Oni-giri/yakitoris-app-store/master/yakitori-hfdownloader/icon.svg
+description: >-
+  HuggingFace Downloader is a fast web UI for pulling models and datasets from
+  the Hugging Face Hub onto your Umbrel. Paste a repo ID, pick files or a GGUF
+  quantization, and it downloads them with parallel connections, resumes after
+  interruptions and verifies every file. A built-in analyzer shows a repo's
+  architecture, quantizations and memory needs before you download.
+
+
+  🛠️ SET-UP INSTRUCTIONS
+
+
+  To save models as plain files on a drive of your choice (for example for
+  Ollama or llama.cpp), open this app's settings in Umbrel and pick a
+  **Models folder** on Home, an external drive or a network share. Downloads
+  then land in <folder>/<owner>/<repo>, datasets included. They don't appear on
+  the app's Cache page and can't be deleted from it; manage them from Files.
+  Without a folder, models are kept in the standard Hugging Face cache inside
+  the app's data, and the Cache page lists them (and can export previously
+  cached models to your Models folder once one is selected).
+
+
+  For gated or private models, set HF_TOKEN in this app's Umbrel settings.
+  Upstream 3.4.0 bug: the app's own Settings page pre-fills the masked token
+  and submits it on save, overwriting the active token (even one from HF_TOKEN)
+  until you restart the app—clear the token input before saving any UI setting.
+
+
+  ⚠️ GOOD TO KNOW
+
+
+  umbrelOS 2.0 or newer is required. Every page and API route stays behind
+  Umbrel's login. Anyone signed in to your Umbrel can change the Hugging Face
+  endpoint and proxy in the app's settings, and a token saved there is stored in
+  plain text in the app's data. Models in the app's cache are left out of
+  Umbrel backups; models saved to an external drive or network share are never
+  backed up by Umbrel.
+releaseNotes: >-
+  Initial Umbrel package of HuggingFace Downloader 3.4.0 (amd64 and arm64), with
+  an optional Models folder on any drive for plain-file downloads.
+developer: bodaay
+website: https://github.com/bodaay/HuggingFaceModelDownloader
+dependencies: []
+repo: https://github.com/bodaay/HuggingFaceModelDownloader
+support: https://github.com/bodaay/HuggingFaceModelDownloader/issues
+port: 8761
+requiresHttps: true
+gallery:
+  - https://raw.githubusercontent.com/bodaay/HuggingFaceModelDownloader/v3.4.0/docs/screenshots/web-dashboard.png
+  - https://raw.githubusercontent.com/bodaay/HuggingFaceModelDownloader/v3.4.0/docs/screenshots/web-dashboard2.png
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+backupIgnore:
+  - data/hf-cache/*
+folderAccess:
+  - id: models
+    name: Models folder
+    note: >-
+      Optional. Downloads are saved here as plain files in <owner>/<repo>
+      instead of the Hugging Face cache. Changing it restarts the app; models
+      already downloaded stay where they are.
+    mounts:
+      - service: web
+        targetPath: /models
+        readOnly: false
+environment:
+  - name: HF_TOKEN
+    services:
+      - web
+    note: >-
+      Hugging Face access token for gated or private models. Saving any setting
+      on the app's own Settings page overwrites the active token with its masked
+      form until restart unless you clear that field first.
+submitter: Yakitori
+submission: https://github.com/Oni-giri/yakitoris-app-store
