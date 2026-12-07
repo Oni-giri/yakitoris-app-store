@@ -4,9 +4,9 @@ storage:
   dataRoot: data
 category: developer
 name: wuFlow
-version: "1.5.1"
+version: "1.6.0"
 tagline: Lean, security-first issue tracker with Kanban, releases, and daily planner
-icon: https://raw.githubusercontent.com/pwurbs/wuflow/v1.5.1/static/logo.png
+icon: https://raw.githubusercontent.com/pwurbs/wuflow/v1.6.0/static/logo.png
 description: >-
   wuFlow is a lean, security-first, self-hosted issue tracker combining a
   configurable Kanban board, backlog, release planning, daily planner, My Work
@@ -50,9 +50,8 @@ description: >-
   that moving app data to an external drive or network share excludes it from
   Umbrel's automatic backups).
 releaseNotes: >-
-  Initial Umbrel package of wuFlow 1.5.1 (amd64 and arm64), with embedded
-  SQLite storage, hardened read-only runtime, per-device session key
-  derivation, and HTTPS Secure cookies.
+  Updates wuFlow to 1.6.0. See what changed upstream:
+  https://github.com/pwurbs/wuflow/releases/tag/v1.6.0
 developer: Peter Wurbs
 website: https://wuflow.dev
 dependencies: []
@@ -61,8 +60,8 @@ support: https://github.com/pwurbs/wuflow/issues
 port: 8775
 requiresHttps: true
 gallery:
-  - https://raw.githubusercontent.com/pwurbs/wuflow/v1.5.1/docs/screenshots/board.png
-  - https://raw.githubusercontent.com/pwurbs/wuflow/v1.5.1/docs/screenshots/my-work.png
+  - https://raw.githubusercontent.com/pwurbs/wuflow/v1.6.0/docs/screenshots/board.png
+  - https://raw.githubusercontent.com/pwurbs/wuflow/v1.6.0/docs/screenshots/my-work.png
 path: ""
 defaultUsername: admin@local
 deterministicPassword: true

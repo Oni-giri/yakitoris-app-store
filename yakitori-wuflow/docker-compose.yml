@@ -1,4 +1,4 @@
-# wuFlow 1.5.1 (single static Go binary + embedded TypeScript frontend + SQLite),
+# wuFlow 1.6.0 (single static Go binary + embedded TypeScript frontend + SQLite),
 # adapted for umbrelOS 2.0+:
 #   1. Single-container SQLite storage persists under
 #      APP_DATA_DIR/data/wuflow:/data (WAL mode). Upstream defaults to UID 999
@@ -31,7 +31,7 @@ services:
       APP_PORT: 8080
 
   web:
-    image: ghcr.io/pwurbs/wuflow:1.5.1@sha256:443908b6344c8a3b8a7a21c23b45d63b7870201bc935e153d4f0f911661a0b7d
+    image: ghcr.io/pwurbs/wuflow:1.6.0@sha256:42974b20dd974d4a21220303c3591e2041cc67fe5666fc1992a6d1875d8255c8
     restart: on-failure
     stop_grace_period: 30s
     user: "1000:1000"
