@@ -4,9 +4,9 @@ storage:
   dataRoot: data
 category: developer
 name: Registreasy
-version: "0.1.0"
+version: "0.1.1"
 tagline: Lightweight self-hosted Docker image registry with web inventory
-icon: https://raw.githubusercontent.com/dellarb/registreasy/v0.1.0/web/icon-512.png
+icon: https://raw.githubusercontent.com/dellarb/registreasy/v0.1.1/web/icon-512.png
 description: >-
   Registreasy is a lightweight, self-hosted Docker and OCI image registry built
   on CNCF Distribution v3 with a clean web inventory UI. Push and pull container
@@ -56,10 +56,8 @@ description: >-
   data to an external drive or network share excludes it from Umbrel's
   automatic backups).
 releaseNotes: >-
-  Initial Umbrel package of Registreasy 0.1.0 (amd64 and arm64), running CNCF
-  Distribution v3 with the web inventory UI, private-by-default push and pull
-  authentication, persistent registry storage, and an encoded-path hardening
-  router.
+  Updates Registreasy to 0.1.1. See what changed upstream:
+  https://github.com/dellarb/registreasy/releases/tag/v0.1.1
 developer: dellarb
 website: https://github.com/dellarb/registreasy
 dependencies: []
@@ -68,7 +66,7 @@ support: https://github.com/dellarb/registreasy/issues
 port: 8778
 requiresHttps: true
 gallery:
-  - https://raw.githubusercontent.com/dellarb/registreasy/v0.1.0/docs/assets/inventory.png
+  - https://raw.githubusercontent.com/dellarb/registreasy/v0.1.1/docs/assets/inventory.png
 path: ""
 defaultUsername: push
 deterministicPassword: true
