@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: developer
 name: Infisical
-version: "0.167.15-umbrel.2"
+version: "0.167.23"
 tagline: Secrets, PKI certificates, KMS, and Agent Vault for teams and AI agents
 icon: https://avatars.githubusercontent.com/u/107880645?s=512&v=4
 description: >-
@@ -62,13 +62,8 @@ description: >-
   note that client-certificate mTLS headers cannot be terminated at Umbrel's
   proxy.
 releaseNotes: >-
-  Security fixes from a package review. Redis now requires a per-device
-  password, so other apps on your Umbrel can no longer reach Infisical's cache
-  and job queues. First-run setup now requires an activation token, shown as
-  this app's password in Umbrel, so nobody else on your network can claim a
-  freshly installed instance; existing instances that are already set up are
-  unaffected. The database health check is also more reliable on first
-  install.
+  Updates Infisical to 0.167.23. See what changed upstream:
+  https://github.com/Infisical/infisical/releases/tag/v0.167.23
 developer: Infisical Inc.
 website: https://infisical.com
 dependencies: []
