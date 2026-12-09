@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: developer
 name: Act-CI
-version: "0.3.0"
+version: "0.4.0"
 tagline: Self-hosted GitHub Actions CI powered by nektos/act
 description: >-
   ⚠️ Security & host-access disclosure: Act-CI runs a privileged
@@ -36,25 +36,15 @@ description: >-
   and audit every read and write on the append-only Activity page.
 releaseNotes: >-
   Wait until no runs are active before updating, because updating fails
-  them. This update moves stored logs to a new format, so going back to
-  0.2.1 afterwards needs a backup of Act-CI's data.
+  them.
 
 
-  Security: workflow jobs can no longer reach your local network, Tailscale
-  or other private addresses. If a workflow needs a private service, such
-  as a package server on your network, add its address in the repository's
-  "Private networks jobs may reach" field on the Repos page. Secrets can
-  now be limited to runs of the default branch.
-
-
-  New: outdated runs of a branch can be cancelled automatically, you can
-  run a single job, a fair queue with priorities and limits, drain mode,
-  default RAM and CPU limits, and an Impact page with suggested limits.
-  Optional GitHub features can run new pull request commits, ask you to
-  approve commits from forks, accept webhooks and report commit statuses.
-  The run page now keeps step states while it updates and shows step
-  durations and each container's RAM. Long logs no longer slow down runs,
-  and unused images are removed 7 days after they were last used.
+  New: agents can get a failed run's failing tests in one short call, wait
+  for a run to finish, and rerun only the failed jobs. Admins can schedule
+  runs (for example a nightly run of main), make a backup of Act-CI from
+  the new Backup page, and let a repository build its own runner image from
+  .act-ci/runner.Dockerfile. Backups never contain the master key, so keep
+  it safe separately; the Backup page says where it is.
 developer: Yakitori
 website: https://github.com/Oni-giri/act-ci
 dependencies: []

@@ -176,7 +176,7 @@ services:
       - ${APP_DATA_DIR}/data/dind-run:/var/run/dind
 
   web:
-    image: ghcr.io/oni-giri/act-ci:0.3.0@sha256:ca569032ce41e5988cb3dff6b8d0e237763413ab8bc6426c4089902a0a875703
+    image: ghcr.io/oni-giri/act-ci:0.4.0@sha256:8a4440811091f6b56233af05463b29700562af90a8b380c8a4c3497802d47096
     user: "1000:1000"
     restart: on-failure
     init: true
