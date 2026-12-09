@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: developer
 name: Act-CI
-version: "0.4.0"
+version: "0.4.1"
 tagline: Self-hosted GitHub Actions CI powered by nektos/act
 description: >-
   ⚠️ Security & host-access disclosure: Act-CI runs a privileged
@@ -39,12 +39,10 @@ releaseNotes: >-
   them.
 
 
-  New: agents can get a failed run's failing tests in one short call, wait
-  for a run to finish, and rerun only the failed jobs. Admins can schedule
-  runs (for example a nightly run of main), make a backup of Act-CI from
-  the new Backup page, and let a repository build its own runner image from
-  .act-ci/runner.Dockerfile. Backups never contain the master key, so keep
-  it safe separately; the Backup page says where it is.
+  Fixes from two external reviews of 0.4.0: safer handling of crafted
+  test-report files and artifacts, correct status checks when rerunning
+  pull request jobs, safer backup restores, and runner image builds now
+  count in a run's memory and CPU numbers. No new settings.
 developer: Yakitori
 website: https://github.com/Oni-giri/act-ci
 dependencies: []
