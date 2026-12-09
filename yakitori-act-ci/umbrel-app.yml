@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: developer
 name: Act-CI
-version: "0.2.1"
+version: "0.3.0"
 tagline: Self-hosted GitHub Actions CI powered by nektos/act
 description: >-
   ⚠️ Security & host-access disclosure: Act-CI runs a privileged
@@ -35,22 +35,26 @@ description: >-
   - Connect MCP clients to `/mcp` or call `/api/v1/*` with your bearer token,
   and audit every read and write on the append-only Activity page.
 releaseNotes: >-
-  ⚠️ Security update: please install it as soon as you can. Wait until no runs
-  are active first, because updating fails them. In earlier versions, workflow
-  jobs could open Act-CI's admin pages and take control of it, including its
-  saved secrets. Jobs now run on their own network, and the admin pages only
-  open through Umbrel's login. If code you don't trust may have run, check your
-  API tokens and repositories, and replace the secrets and Git credentials
-  saved in Act-CI.
+  Wait until no runs are active before updating, because updating fails
+  them. This update moves stored logs to a new format, so going back to
+  0.2.1 afterwards needs a backup of Act-CI's data.
 
 
-  This update also fixes Act-CI's Docker sometimes failing to start after a
-  restart, and image cleanup stopping on Docker warnings.
+  Security: workflow jobs can no longer reach your local network, Tailscale
+  or other private addresses. If a workflow needs a private service, such
+  as a package server on your network, add its address in the repository's
+  "Private networks jobs may reach" field on the Repos page. Secrets can
+  now be limited to runs of the default branch.
 
 
-  Updating from a version before 0.2.0? That release fixed another security
-  issue, and now deletes volumes on Act-CI's private Docker between runs, so
-  some repeat runs may be slower.
+  New: outdated runs of a branch can be cancelled automatically, you can
+  run a single job, a fair queue with priorities and limits, drain mode,
+  default RAM and CPU limits, and an Impact page with suggested limits.
+  Optional GitHub features can run new pull request commits, ask you to
+  approve commits from forks, accept webhooks and report commit statuses.
+  The run page now keeps step states while it updates and shows step
+  durations and each container's RAM. Long logs no longer slow down runs,
+  and unused images are removed 7 days after they were last used.
 developer: Yakitori
 website: https://github.com/Oni-giri/act-ci
 dependencies: []
