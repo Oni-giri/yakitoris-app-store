@@ -1,4 +1,4 @@
-# OpenTodo 1.11.0 (single static Go binary + embedded web app + SQLite),
+# OpenTodo 1.17.2 (single static Go binary + embedded web app + SQLite),
 # adapted for umbrelOS 2.0+:
 #   1. Single-container SQLite storage persists under
 #      APP_DATA_DIR/data/opentodo:/data. Upstream uses distroless nonroot
@@ -50,7 +50,7 @@ services:
       PROXY_AUTH_BLACKLIST: "/api/v1/auth/register,/api/v1/auth/register/*"
 
   web:
-    image: ghcr.io/opentodoapp/opentodo:1.11.0@sha256:d491e2b321242c776b69d32d635938dfeb87eb20bf779d9cf1f2246ebf41a404
+    image: ghcr.io/opentodoapp/opentodo:1.17.2@sha256:c1ee302be16197e44b897b1c0ccfbface5820b86a60439850a6247c3cd786d90
     restart: on-failure
     stop_grace_period: 1m
     user: "1000:1000"
