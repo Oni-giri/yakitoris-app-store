@@ -4,9 +4,9 @@ storage:
   dataRoot: data
 category: developer
 name: Oxynote
-version: "0.11.0-umbrel.2"
+version: "0.13.1"
 tagline: Engineering wiki with live metrics, logs, and reviewable pages
-icon: https://raw.githubusercontent.com/oxynote/oxynote/v0.11.0/web/public/web-app-manifest-512x512.png
+icon: https://raw.githubusercontent.com/oxynote/oxynote/v0.13.1/web/public/web-app-manifest-512x512.png
 description: >-
   Oxynote is an open-source workspace for the docs about the systems you run:
   architecture notes, API references, on-call runbooks, and release checklists
@@ -59,16 +59,8 @@ description: >-
   reachable at `host.docker.internal`; for SQL sources, use a read-only
   database user.
 releaseNotes: >-
-  Fixes 403 Forbidden on email/password sign-in when opening Oxynote from a
-  LAN IP, Tailscale IP, or `tailscale serve` address (rewriting Better Auth's
-  `callbackURL` and redirect fields on same-origin auth requests) and fixes a
-  `tailscale serve` HTTPS redirect loop. Hardening: the router now refuses
-  request paths that try to climb out of the public MCP and OAuth discovery
-  routes with an encoded slash (`..%2F`) or that percent-encode plain letters,
-  so what Umbrel's login checks is what Oxynote receives. MCP clients keep
-  working unchanged. Updating from 0.11.0? The previous package update set the
-  admin password to the one Umbrel shows unless you had changed it, and sent
-  plain `http://` page loads to HTTPS.
+  Updates Oxynote to 0.13.1. See what changed upstream:
+  https://github.com/oxynote/oxynote/releases/tag/v0.13.1
 developer: Oxynote
 website: https://oxynote.io
 dependencies: []
@@ -77,11 +69,11 @@ support: https://github.com/oxynote/oxynote/issues
 port: 8766
 requiresHttps: true
 gallery:
-  - https://raw.githubusercontent.com/oxynote/oxynote/v0.11.0/docs/images/logs-and-metrics-dark.webp
-  - https://raw.githubusercontent.com/oxynote/oxynote/v0.11.0/docs/images/chart-editor-dark.webp
-  - https://raw.githubusercontent.com/oxynote/oxynote/v0.11.0/docs/images/review-dark.webp
-  - https://raw.githubusercontent.com/oxynote/oxynote/v0.11.0/docs/images/collaboration-dark.webp
-  - https://raw.githubusercontent.com/oxynote/oxynote/v0.11.0/docs/images/mcp-dark.webp
+  - https://raw.githubusercontent.com/oxynote/oxynote/v0.13.1/docs/images/logs-and-metrics-dark.webp
+  - https://raw.githubusercontent.com/oxynote/oxynote/v0.13.1/docs/images/chart-editor-dark.webp
+  - https://raw.githubusercontent.com/oxynote/oxynote/v0.13.1/docs/images/review-dark.webp
+  - https://raw.githubusercontent.com/oxynote/oxynote/v0.13.1/docs/images/collaboration-dark.webp
+  - https://raw.githubusercontent.com/oxynote/oxynote/v0.13.1/docs/images/mcp-dark.webp
 path: ""
 defaultUsername: "admin@example.com"
 deterministicPassword: true
