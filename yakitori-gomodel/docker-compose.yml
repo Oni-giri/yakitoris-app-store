@@ -1,4 +1,4 @@
-# GoModel 0.2.8 (gateway + embedded dashboard, SQLite storage, Valkey cache),
+# GoModel 0.2.11 (gateway + embedded dashboard, SQLite storage, Valkey cache),
 # adapted for umbrelOS 2.0+:
 #   1. Single-node SQLite backend (STORAGE_TYPE=sqlite) persists under
 #      APP_DATA_DIR/data/gomodel (gomodel.db and media/); re-creatable model
@@ -66,7 +66,7 @@ services:
       start_period: 30s
 
   web:
-    image: enterpilot/gomodel:0.2.8@sha256:233a06e84854b08344f81a25b21dc0b50f48ad66dc122f1c4ae68eca5b2ed2c0
+    image: enterpilot/gomodel:0.2.11@sha256:8f7e753d7c53bd5d11a3d76d33bb848643b200a3cb1500a2c31d20b44b670b8c
     restart: on-failure
     stop_grace_period: 1m
     user: "1000:1000"
