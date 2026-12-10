@@ -1,4 +1,4 @@
-# GlitchTip 7.0.0, adapted for umbrelOS 2.0+:
+# GlitchTip 7.0.1, adapted for umbrelOS 2.0+:
 #   1. Served over Umbrel's HTTPS proxy so Secure session cookies and WebAuthn
 #      security keys work. The same port also answers plain HTTP, so SDKs and
 #      sentry-cli that do not trust Umbrel's local CA can use an http:// DSN or
@@ -95,7 +95,7 @@ services:
       start_period: 10s
 
   web:
-    image: glitchtip/glitchtip:7.0.0@sha256:c245745b4179667da3aebd73fb8d4f1fd918f7d68ba07d1fd73ea688933b6e01
+    image: glitchtip/glitchtip:7.0.1@sha256:21e73ff06844268d9410c5bf3585fe125452608d1ff88f98d9a0405b9d9d2876
     restart: on-failure
     init: true
     stop_grace_period: 1m

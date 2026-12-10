@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: developer
 name: GlitchTip
-version: "7.0.0-umbrel.1"
+version: "7.0.1"
 tagline: Sentry-compatible error tracking, performance, logs, and uptime monitoring
 icon: https://raw.githubusercontent.com/Oni-giri/yakitoris-app-store/6c8d8fc113a1a80b9c38025d63e0bb606f6a0df4/yakitori-glitchtip/icon.png
 description: >-
@@ -83,14 +83,8 @@ description: >-
   you enable `GLITCHTIP_UPTIME_ALLOW_PRIVATE_IPS` or
   `GLITCHTIP_ALLOW_PRIVATE_IPS`.
 releaseNotes: >-
-  Security and compatibility fixes from a package review. Valkey now requires a
-  per-device password, so other apps on your Umbrel can no longer read
-  GlitchTip's login sessions. `sentry-cli` source-map and debug-file uploads now
-  work when you connect over `http://` or from machines that cannot resolve
-  `.local`. The public API schema is turned off, and login-page settings stay
-  behind Umbrel's login. New settings let alert webhooks reach services on your
-  network and allow creating more organizations. Health checks are more
-  reliable on first install. You stay signed in across this update.
+  Updates GlitchTip to 7.0.1. See what changed upstream:
+  https://gitlab.com/glitchtip/glitchtip-backend/-/releases/v7.0.1
 developer: Burke Software and Consulting
 website: https://glitchtip.com
 dependencies: []
