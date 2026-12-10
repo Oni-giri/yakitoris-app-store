@@ -1,5 +1,5 @@
-# Langfuse 4.94.0 (web, worker, ClickHouse 26.3, PostgreSQL 17, Redis 7.4, and
-# MinIO behind an inline nginx router), adapted for umbrelOS 2.0+:
+# Langfuse 4.94.0 (web, worker, AI Gateway, ClickHouse 26.3, PostgreSQL 17,
+# Redis 7.4, and MinIO behind an inline nginx router), adapted for umbrelOS 2.0+:
 #   1. Served over Umbrel's HTTPS proxy (requiresHttps: true) at one canonical
 #      origin derived in exports.sh and overridable via NEXTAUTH_URL in App
 #      Settings. NextAuth sets __Secure- cookies whenever NEXTAUTH_URL uses
@@ -27,10 +27,24 @@
 #      - Because web/src/app exists, nginx rejects any request under
 #        /api/public* carrying a Next-Action header (403) so unknown subpaths
 #        cannot invoke Next.js Server Actions.
+#      - /openai/* and /anthropic/* go only to the AI Gateway, whose router
+#        (ai-gateway/src/http.rs) serves just /openai/v1/{responses,
+#        responses/compact,chat/completions,decisions,embeddings,models} and
+#        /anthropic/v1/{messages,messages/count_tokens,models}; every one
+#        requires a gateway API key (Authorization: Bearer or x-api-key)
+#        validated against Langfuse web. nginx 404s the bare prefixes, allows
+#        only GET/POST, and strips Cookie headers.
+#      - Umbrel matches the whitelist on the raw path while nginx routes on the
+#        normalized one, so the catch-all location 404s any raw URI that starts
+#        with a public prefix (e.g. /openai/%2e%2e/api/trpc/...).
 #      - /api/auth/*, /api/trpc/*, /api/admin/*, /api/internal/*, and all UI
 #        pages stay behind Umbrel's login.
-#   4. Upstream's optional langfuse-ai-gateway service is omitted to keep the
-#      stack lean and avoid a second exposed port.
+#   4. Upstream's langfuse-ai-gateway runs on its own host port (3031). Here it
+#      shares the Langfuse origin through the router (its paths never collide
+#      with web routes), so no extra port is exposed and
+#      LANGFUSE_AI_GATEWAY_PUBLIC_URL defaults to NEXTAUTH_URL. Its service key
+#      comes from derive_entropy, and its ES256 JWT signing key is derived
+#      deterministically in the web entrypoint from a derive_entropy seed.
 #   5. Upstream uses cgr.dev/chainguard/minio (moving :latest tag, UID 65532);
 #      the community-maintained versioned pgsty/minio drop-in build is used
 #      instead, matching yakitori-maxun.
@@ -56,7 +70,9 @@ services:
       # Langfuse Basic Auth API keys, discover MCP at /api/well-known/mcp.json,
       # and upload/download presigned media and batch exports at /langfuse/*.
       # Bare /langfuse is intentionally excluded (and 404'd by nginx).
-      PROXY_AUTH_WHITELIST: "/api/public,/api/public/*,/api/well-known/mcp.json,/langfuse/*"
+      # AI Gateway clients (Claude Code, Codex, OpenCode, SDKs) call /openai/* and
+      # /anthropic/* with gateway API keys; bare prefixes are 404'd by nginx.
+      PROXY_AUTH_WHITELIST: "/api/public,/api/public/*,/api/well-known/mcp.json,/langfuse/*,/openai/*,/anthropic/*"
       # Slack install uses browser sessions; also blocked after URI normalization
       # in nginx below.
       PROXY_AUTH_BLACKLIST: "/api/public/slack,/api/public/slack/*"
@@ -132,6 +148,7 @@ services:
             resolver 127.0.0.11 valid=30s ipv6=off;
             set $$langfuse_web yakitori-langfuse_web_1:3000;
             set $$langfuse_minio yakitori-langfuse_minio_1:9000;
+            set $$langfuse_gateway yakitori-langfuse_ai-gateway_1:3031;
 
             location = /health {
                 access_log off;
@@ -168,6 +185,51 @@ services:
                 proxy_pass http://$$langfuse_minio;
             }
 
+            # AI Gateway inference APIs, authenticated by gateway API keys.
+            location = /openai {
+                return 404;
+            }
+
+            location = /anthropic {
+                return 404;
+            }
+
+            location ^~ /openai/ {
+                limit_except GET POST {
+                    deny all;
+                }
+                proxy_set_header Host $$http_host;
+                proxy_set_header X-Real-IP $$remote_addr;
+                proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $$langfuse_proto;
+                proxy_set_header Cookie "";
+                proxy_http_version 1.1;
+                proxy_set_header Connection "";
+                proxy_buffering off;
+                proxy_request_buffering off;
+                proxy_read_timeout 3600s;
+                proxy_send_timeout 3600s;
+                proxy_pass http://$$langfuse_gateway;
+            }
+
+            location ^~ /anthropic/ {
+                limit_except GET POST {
+                    deny all;
+                }
+                proxy_set_header Host $$http_host;
+                proxy_set_header X-Real-IP $$remote_addr;
+                proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $$langfuse_proto;
+                proxy_set_header Cookie "";
+                proxy_http_version 1.1;
+                proxy_set_header Connection "";
+                proxy_buffering off;
+                proxy_request_buffering off;
+                proxy_read_timeout 3600s;
+                proxy_send_timeout 3600s;
+                proxy_pass http://$$langfuse_gateway;
+            }
+
             # Block Slack OAuth install/callback after URI normalization so
             # percent-encoded paths cannot bypass PROXY_AUTH_BLACKLIST.
             location ^~ /api/public/slack {
@@ -194,6 +256,11 @@ services:
             }
 
             location / {
+                # A raw URI under a login-free prefix that normalizes to some
+                # other path (dot segments, encoded dots) must not reach web.
+                if ($$request_uri ~ "^/+(openai|anthropic|langfuse|api/+public|api/+well-known/+mcp\.json/)") {
+                    return 404;
+                }
                 proxy_set_header Host $$http_host;
                 proxy_set_header X-Real-IP $$remote_addr;
                 proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
@@ -353,6 +420,26 @@ services:
         else
           export LANGFUSE_MCP_ALLOWED_HOSTS="yakitori-langfuse_web_1"
         fi
+        # Deterministic ES256 (P-256) key for AI Gateway ingestion JWTs, built
+        # from a derive_entropy seed (top bit cleared so it is below the curve
+        # order) so it is stable across restarts without storing key files.
+        if [ -z "$${LANGFUSE_AI_GATEWAY_JWT_PRIVATE_KEY:-}" ]; then
+          LANGFUSE_AI_GATEWAY_JWT_PRIVATE_KEY="$$(node -e '
+            const c = require("crypto");
+            const d = Buffer.from(process.env.LANGFUSE_AI_GATEWAY_JWT_SEED, "hex");
+            d[0] &= 0x7f;
+            const e = c.createECDH("prime256v1");
+            e.setPrivateKey(d);
+            const p = e.getPublicKey();
+            const jwk = { kty: "EC", crv: "P-256", d: d.toString("base64url"),
+              x: p.subarray(1, 33).toString("base64url"),
+              y: p.subarray(33).toString("base64url") };
+            process.stdout.write(c.createPrivateKey({ key: jwk, format: "jwk" })
+              .export({ type: "pkcs8", format: "pem" }));
+          ')"
+          export LANGFUSE_AI_GATEWAY_JWT_PRIVATE_KEY
+        fi
+        unset LANGFUSE_AI_GATEWAY_JWT_SEED
         exec ./web/entrypoint.sh node ./web/server.js
     environment:
       # Next.js standalone binds to $HOSTNAME, which Docker sets to the
@@ -366,6 +453,10 @@ services:
       TELEMETRY_ENABLED: "false"
       AUTH_DISABLE_SIGNUP: "false"
       LANGFUSE_MCP_ALLOWED_HOSTS: ""
+      # AI Gateway control plane: both keys set marks the gateway as deployed;
+      # its public URL defaults to NEXTAUTH_URL (same origin via the router).
+      LANGFUSE_AI_GATEWAY_SERVICE_KEY: ${APP_LANGFUSE_AI_GATEWAY_SERVICE_KEY}
+      LANGFUSE_AI_GATEWAY_JWT_SEED: ${APP_LANGFUSE_AI_GATEWAY_JWT_SEED}
       DATABASE_URL: postgresql://langfuse:${APP_LANGFUSE_POSTGRES_PASSWORD}@yakitori-langfuse_postgres_1:5432/langfuse
       CLICKHOUSE_MIGRATION_URL: clickhouse://yakitori-langfuse_clickhouse_1:9000
       CLICKHOUSE_URL: http://yakitori-langfuse_clickhouse_1:8123
@@ -403,6 +494,36 @@ services:
       timeout: 5s
       retries: 20
       start_period: 180s
+
+  ai-gateway:
+    image: langfuse/ai-gateway:4.94.0@sha256:5660072af9ad9f801e1625dfa42ee9d60406c46cd6f916f7909d24ad6741d27b
+    restart: on-failure
+    # Must exceed the connection drain plus the telemetry flush.
+    stop_grace_period: 60s
+    depends_on:
+      web:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      # Plain HTTP is allowed only because web stays on the Docker network.
+      LANGFUSE_AI_GATEWAY_WEB_URL: http://yakitori-langfuse_web_1:3000
+      LANGFUSE_AI_GATEWAY_ALLOW_HTTP_WEB_URL: "true"
+      LANGFUSE_AI_GATEWAY_LISTEN_ADDRESS: 0.0.0.0:3031
+      LANGFUSE_AI_GATEWAY_SERVICE_KEY: ${APP_LANGFUSE_AI_GATEWAY_SERVICE_KEY}
+      LANGFUSE_AI_GATEWAY_CONNECTION_DRAIN_TIMEOUT_SECONDS: "30"
+      LANGFUSE_AI_GATEWAY_TELEMETRY_SHUTDOWN_TIMEOUT_SECONDS: "20"
+      LANGFUSE_LOG_LEVEL: info
+      # Budget/spend counters; shares the stack's noeviction Redis.
+      LANGFUSE_AI_GATEWAY_REDIS_URL: redis://yakitori-langfuse_redis_1:6379
+      LANGFUSE_AI_GATEWAY_REDIS_AUTH: ${APP_LANGFUSE_REDIS_AUTH}
+    healthcheck:
+      # Liveness, not /ready, matching upstream.
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3031/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   worker:
     image: langfuse/langfuse-worker:4.94.0@sha256:32b94b87c99ad51375e5dddf15c57f572e3d8a59aa602c63e68158c014caad8d

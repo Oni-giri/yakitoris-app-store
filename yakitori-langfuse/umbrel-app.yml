@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: ai
 name: Langfuse
-version: "4.94.0-umbrel.1"
+version: "4.94.0-umbrel.2"
 tagline: Open-source AI engineering platform for tracing, evals, prompts, and MCP
 icon: https://raw.githubusercontent.com/langfuse/langfuse/v4.94.0/web/public/icon.svg
 description: >-
@@ -13,9 +13,10 @@ description: >-
   prompts and datasets, running evaluations, and inspecting costs and latency.
 
 
-  This package runs Langfuse web and worker alongside ClickHouse 26.3,
-  PostgreSQL 17, Redis 7.4, and MinIO behind a single-origin HTTPS router, with
-  per-device secrets derived by Umbrel and upstream telemetry disabled.
+  This package runs Langfuse web, worker, and the Langfuse AI Gateway alongside
+  ClickHouse 26.3, PostgreSQL 17, Redis 7.4, and MinIO behind a single-origin
+  HTTPS router, with per-device secrets derived by Umbrel and upstream
+  telemetry disabled.
 
 
   🛠️ SET-UP INSTRUCTIONS
@@ -33,6 +34,17 @@ description: >-
   logins and presigned media/export links stay on the same origin.
 
 
+  🔀 AI GATEWAY
+
+
+  The built-in AI Gateway routes LLM calls from Claude Code, Codex, OpenCode,
+  and your apps to providers like Anthropic, OpenAI, Google, Bedrock, and
+  Azure, tracing every request in Langfuse. Configure provider connections,
+  models, and gateway keys under **AI Gateway** in Langfuse, then point
+  clients at `https://<device>.local:8776/anthropic` (Anthropic API) or
+  `https://<device>.local:8776/openai/v1` (OpenAI API) with a gateway key.
+
+
   🤖 AI ASSISTANTS
 
 
@@ -47,7 +59,7 @@ description: >-
   ⚠️ GOOD TO KNOW
 
 
-  umbrelOS 2.0 or newer is required. This is a 6-service stack (including
+  umbrelOS 2.0 or newer is required. This is a 7-service stack (including
   ClickHouse) that needs roughly 4–8 GB of free RAM; on arm64 hardware,
   ClickHouse requires an ARMv8.2+ CPU (works on x86_64 and modern arm64).
 
@@ -56,16 +68,17 @@ description: >-
   "Require Umbrel login" while `AUTH_DISABLE_SIGNUP` is `false`. Only
   `/api/public/*` (SDK/OTel/MCP, authenticated by Langfuse API keys; Slack
   OAuth routes and Next.js Server Action headers are blocked),
-  `/api/well-known/mcp.json`, and `/langfuse/*` (private S3 bucket
-  authenticated by AWS SigV4 presigned URLs) bypass Umbrel's login. SDKs
+  `/api/well-known/mcp.json`, `/langfuse/*` (private S3 bucket
+  authenticated by AWS SigV4 presigned URLs), and the AI Gateway's
+  `/openai/*` and `/anthropic/*` inference APIs (authenticated by gateway
+  keys) bypass Umbrel's login. SDKs
   connecting over plain HTTP still receive `https://` presigned URLs for
   multimodal media uploads unless the client trusts Umbrel's local CA.
 releaseNotes: >-
-  Fixes installation failing on every device. ClickHouse refused to start
-  because a tuning setting lowered its background pool below the minimum
-  required for mutations, and the web and worker servers did not listen on the
-  address their healthchecks probe. If a previous install attempt failed, uninstall
-  Langfuse and install it again.
+  Adds the Langfuse AI Gateway, served on the same address as Langfuse at
+  /anthropic and /openai. Configure providers, models, and gateway keys under
+  AI Gateway in Langfuse. Also hardens the router against encoded-path tricks
+  on login-free routes.
 developer: Langfuse
 website: https://langfuse.com
 dependencies: []
