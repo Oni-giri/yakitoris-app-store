@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: ai
 name: Langfuse
-version: "4.94.0"
+version: "4.94.0-umbrel.1"
 tagline: Open-source AI engineering platform for tracing, evals, prompts, and MCP
 icon: https://raw.githubusercontent.com/langfuse/langfuse/v4.94.0/web/public/icon.svg
 description: >-
@@ -61,9 +61,11 @@ description: >-
   connecting over plain HTTP still receive `https://` presigned URLs for
   multimodal media uploads unless the client trusts Umbrel's local CA.
 releaseNotes: >-
-  Initial Umbrel package of Langfuse 4.94.0 (amd64 and arm64) with ClickHouse
-  26.3, PostgreSQL 17, Redis 7.4, MinIO, single-origin HTTPS routing for
-  presigned S3 media/exports, and the built-in Streamable HTTP MCP server.
+  Fixes installation failing on every device. ClickHouse refused to start
+  because a tuning setting lowered its background pool below the minimum
+  required for mutations, and the web and worker servers did not listen on the
+  address their healthchecks probe. If a previous install attempt failed, uninstall
+  Langfuse and install it again.
 developer: Langfuse
 website: https://langfuse.com
 dependencies: []

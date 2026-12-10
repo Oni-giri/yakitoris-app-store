@@ -38,6 +38,8 @@
 #      the mounted data/log directories to 101:101, removes the passwordless
 #      default user, and drops privileges. Memory caches and system log tables
 #      are tuned via an inline config.d XML written at startup so updates apply.
+#      background_pool_size stays at its default: lowering it below 10 fails
+#      ClickHouse's MergeTree mutation-pool sanity check at startup.
 #   7. All sibling hostnames use full yakitori-langfuse_<service>_1 container
 #      names. worker waits for web to become healthy so Postgres and ClickHouse
 #      migrations complete first. Telemetry is disabled (TELEMETRY_ENABLED=false).
@@ -255,7 +257,6 @@ services:
         <clickhouse>
             <max_server_memory_usage_to_ram_ratio>0.5</max_server_memory_usage_to_ram_ratio>
             <mark_cache_size>268435456</mark_cache_size>
-            <background_pool_size>4</background_pool_size>
             <background_schedule_pool_size>8</background_schedule_pool_size>
             <logger>
                 <level>warning</level>
@@ -354,6 +355,10 @@ services:
         fi
         exec ./web/entrypoint.sh node ./web/server.js
     environment:
+      # Next.js standalone binds to $HOSTNAME, which Docker sets to the
+      # container ID; listen on all interfaces so the 127.0.0.1 healthcheck
+      # and the router can both reach it (matches upstream compose).
+      HOSTNAME: 0.0.0.0
       NEXTAUTH_URL: ${APP_LANGFUSE_URL}
       NEXTAUTH_SECRET: ${APP_LANGFUSE_NEXTAUTH_SECRET}
       SALT: ${APP_LANGFUSE_SALT}
@@ -428,6 +433,8 @@ services:
         export LANGFUSE_S3_BATCH_EXPORT_EXTERNAL_ENDPOINT="$${LANGFUSE_S3_BATCH_EXPORT_EXTERNAL_ENDPOINT:-$$_url}"
         exec ./worker/entrypoint.sh node worker/dist/index.js
     environment:
+      # Same as web: bind all interfaces, not the container-ID hostname.
+      HOSTNAME: 0.0.0.0
       NEXTAUTH_URL: ${APP_LANGFUSE_URL}
       SALT: ${APP_LANGFUSE_SALT}
       ENCRYPTION_KEY: ${APP_LANGFUSE_ENCRYPTION_KEY}
