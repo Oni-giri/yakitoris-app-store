@@ -1,4 +1,4 @@
-# Registreasy 0.1.0 (CNCF Distribution v3 + nginx + Python web inventory),
+# Registreasy 0.1.1 (CNCF Distribution v3 + nginx + Python web inventory),
 # adapted from https://github.com/dellarb/registreasy/blob/v0.1.0/docker-compose.yml
 # for umbrelOS 2.0+:
 #   1. Fronted by a lightweight inlined nginx router
@@ -127,7 +127,7 @@ services:
       start_period: 15s
 
   registry:
-    image: ghcr.io/dellarb/registreasy:0.1.0@sha256:5fcb95aa03dfd3317fbf96d56c4efb7e2fb4b6d370852d7b78df871374fcf942
+    image: ghcr.io/dellarb/registreasy:0.1.1@sha256:e4da312d56b1d5a51de3347fbfbbbbbcfb3dbe1b80c9b0e4e5866ea15396cf66
     restart: on-failure
     stop_signal: SIGTERM
     stop_grace_period: 30s
