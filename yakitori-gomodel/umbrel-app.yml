@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: ai
 name: GoModel
-version: "0.2.8"
+version: "0.2.11"
 tagline: High-performance Go AI gateway, MCP proxy, and usage dashboard for 39 providers
 icon: https://raw.githubusercontent.com/Oni-giri/yakitoris-app-store/master/yakitori-gomodel/icon.svg
 description: >-
@@ -64,9 +64,8 @@ description: >-
   provider secrets (Umbrel's built-in backups skip app data moved to an
   external drive).
 releaseNotes: >-
-  Initial Umbrel package of GoModel 0.2.8 (amd64 and arm64), with SQLite
-  storage, encryption at rest, a 128 MB Valkey sidecar for exact-match response
-  caching, the embedded admin dashboard, and the built-in MCP gateway.
+  Updates GoModel to 0.2.11. See what changed upstream:
+  https://github.com/ENTERPILOT/GoModel/releases/tag/v0.2.11
 developer: enterpilot, Inc.
 website: https://gomodel.enterpilot.io
 dependencies: []
