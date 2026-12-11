@@ -1,4 +1,4 @@
-# Aldine 1.25.0 collaborative LaTeX editor, adapted for umbrelOS 2.0+:
+# Aldine 1.26.0 collaborative LaTeX editor, adapted for umbrelOS 2.0+:
 #   1. Upstream's two containers: the app (API, real-time collaboration, web UI,
 #      git) and a sandboxed TeX Live compiler. The compiler keeps every upstream
 #      hardening setting: an internal-only network with no route to the
@@ -42,7 +42,7 @@ services:
   # One-shot root init: Umbrel creates APP_DATA_DIR/data owned by uid 1000.
   # Reuses the app image, so there is nothing extra to download.
   init:
-    image: ghcr.io/trahloff/aldine-app:1.25.0@sha256:aca20f52815c544233b7c670a5b724b7c4e19175a826e81d5e2bcde3a1cda0f8
+    image: ghcr.io/trahloff/aldine-app:1.26.0@sha256:b7caabb85474434df34bb9d15db5c015071410d0eb98d66ea6deae830bbfa83e
     user: "0:0"
     entrypoint:
       - /bin/sh
@@ -55,7 +55,7 @@ services:
       - ${APP_DATA_DIR}/data/secrets:/secrets
 
   app:
-    image: ghcr.io/trahloff/aldine-app:1.25.0@sha256:aca20f52815c544233b7c670a5b724b7c4e19175a826e81d5e2bcde3a1cda0f8
+    image: ghcr.io/trahloff/aldine-app:1.26.0@sha256:b7caabb85474434df34bb9d15db5c015071410d0eb98d66ea6deae830bbfa83e
     restart: on-failure
     # Lets open documents flush to git on the way out.
     stop_grace_period: 30s
@@ -92,7 +92,7 @@ services:
       start_period: 30s
 
   compiler:
-    image: ghcr.io/trahloff/aldine-compiler:1.25.0@sha256:c41e4c5647c4a0f7838386ac6195ab37be24703d798adc1c1ac2c4301126d0b6
+    image: ghcr.io/trahloff/aldine-compiler:1.26.0@sha256:42520285702a40a18bed947a78857bd0095bfac6ecf7a67ffa8d29f3fa857583
     restart: on-failure
     stop_grace_period: 30s
     # Reaps orphaned pdflatex/biber children left by killed latexmk runs.
