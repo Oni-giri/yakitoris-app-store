@@ -1,0 +1,144 @@
+manifestVersion: 2.0
+id: yakitori-open-archiver
+storage:
+  dataRoot: data
+category: files
+name: Open Archiver
+version: "0.7.0"
+tagline: Legally compliant self-hosted email archiving with full-text search and OCR
+icon: https://raw.githubusercontent.com/Oni-giri/yakitoris-app-store/master/yakitori-open-archiver/icon.png
+description: >-
+  Open Archiver is a self-hosted email archiving and eDiscovery platform. Keep a
+  permanent, deduplicated, tamper-evident record of your mailboxes from IMAP,
+  JMAP, Google Workspace, Microsoft 365, and bulk PST, Mbox, or zipped EML
+  imports, with SHA-256 integrity reports and full-text search across emails and
+  attachments.
+
+
+  This package runs Open Archiver alongside PostgreSQL 17, Valkey 8, Meilisearch
+  1.38, and Apache Tika 4.1 (with OCR for scanned PDFs and images), with
+  per-device secrets and AES-256 at-rest storage encryption derived by Umbrel.
+
+
+  🛠️ SET-UP INSTRUCTIONS
+
+
+  Open Open Archiver at https://<device>.local:8784 to create the initial
+  administrator account on the `/setup` page. Then go to **Ingestion Sources**
+  to connect an IMAP/JMAP server, Google Workspace, Microsoft 365, or upload a
+  PST/Mbox/EML archive.
+
+
+  For multi-GB PST, Mbox, or zipped EML exports, select an **Import folder** in
+  Umbrel App Settings (from Home, an external drive, or a network share) and
+  choose the **Local Path** ingestion option pointing at `/imports/<filename>`.
+
+
+  If you configure OAuth Mailbox ingestion with Google or Microsoft, set
+  `APP_URL` in Umbrel App Settings to the exact URL registered with your OAuth
+  provider (redirect URI: `{APP_URL}/api/v1/oauth/callback`).
+
+
+  ⚠️ GOOD TO KNOW
+
+
+  umbrelOS 2.0 or newer is required. This 5-service stack (including Meilisearch
+  and Apache Tika OCR) expects roughly 3–4 GB of free RAM during active
+  ingestion and indexing.
+
+
+  All UI pages, `/setup`, login, and REST API endpoints stay behind Umbrel's
+  login. Only `/api/v1/oauth/callback` bypasses Umbrel's login for the browser
+  return leg of OAuth Mailbox authorization, which Open Archiver authenticates
+  using a single-use, 10-minute HMAC-signed `state` token.
+
+
+  Archived `.eml` files and attachments are encrypted at rest with a key derived
+  from your Umbrel seed—keep your Umbrel recovery phrase and app data backed
+  up. The Meilisearch index (`data/meilisearch`) is excluded from Umbrel backups
+  to keep backups small and can be rebuilt from **Indexing Admin** if restored.
+releaseNotes: >-
+  Initial Umbrel package of Open Archiver 0.7.0 (amd64 and arm64), with
+  PostgreSQL 17, Valkey 8, Meilisearch 1.38, Apache Tika 4.1 OCR, AES-256
+  at-rest archive encryption, and optional read-only folder access for Local
+  Path PST/Mbox/EML imports.
+developer: LogicLabs OÜ
+website: https://openarchiver.com
+dependencies: []
+repo: https://github.com/LogicLabs-OU/OpenArchiver
+support: https://github.com/LogicLabs-OU/OpenArchiver/issues
+port: 8784
+requiresHttps: true
+gallery:
+  - https://raw.githubusercontent.com/LogicLabs-OU/OpenArchiver/v0.7.0/assets/screenshots/dashboard-1.png
+  - https://raw.githubusercontent.com/LogicLabs-OU/OpenArchiver/v0.7.0/assets/screenshots/archived-emails.png
+  - https://raw.githubusercontent.com/LogicLabs-OU/OpenArchiver/v0.7.0/assets/screenshots/search.png
+  - https://raw.githubusercontent.com/LogicLabs-OU/OpenArchiver/v0.7.0/assets/screenshots/integrity-report.png
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+backupIgnore:
+  - data/meilisearch/*
+folderAccess:
+  - id: imports
+    name: Import folder
+    note: >-
+      Optional read-only folder for Local Path ingestion of large PST, Mbox, or
+      zipped EML files. Appears inside Open Archiver at /imports.
+    mounts:
+      - service: web
+        targetPath: /imports
+        readOnly: true
+environment:
+  - name: APP_URL
+    services:
+      - web
+    note: >-
+      Public URL used for OAuth redirect URIs ({APP_URL}/api/v1/oauth/callback)
+      and CORS. Leave unset for https://<device>.local:8784, or set your
+      Tailscale or custom HTTPS address.
+  - name: SYNC_FREQUENCY
+    default: "* * * * *"
+    services:
+      - web
+    note: >-
+      Cron schedule for continuous mailbox syncing (default: every minute).
+  - name: ENABLE_DELETION
+    default: "false"
+    options: ["false", "true"]
+    services:
+      - web
+    note: >-
+      Allow deleting archived emails and ingestion sources. Disabled by default
+      for compliance.
+  - name: ALL_INCLUSIVE_ARCHIVE
+    default: "false"
+    options: ["false", "true"]
+    services:
+      - web
+    note: >-
+      Include Junk and Trash folders when syncing live mailboxes.
+  - name: ARCHIVE_DRAFTS
+    default: "false"
+    options: ["false", "true"]
+    services:
+      - web
+    note: >-
+      Archive unsent drafts from live mailboxes (file imports always include
+      everything).
+  - name: BODY_SIZE_LIMIT
+    default: "512M"
+    services:
+      - web
+    note: >-
+      Maximum browser upload size (e.g. 512M, 2G, or Infinity). For multi-GB
+      files, use the Import folder and Local Path ingestion instead.
+  - name: LOG_LEVEL
+    default: "info"
+    options: ["debug", "info", "warn", "error"]
+    services:
+      - web
+    note: >-
+      Backend logging verbosity.
+submitter: Yakitori
+submission: https://github.com/Oni-giri/yakitoris-app-store

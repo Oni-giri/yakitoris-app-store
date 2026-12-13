@@ -1,0 +1,188 @@
+# Open Archiver 0.7.0 (SvelteKit + Express + BullMQ workers, PostgreSQL 17,
+# Valkey 8, Meilisearch 1.38, Apache Tika 4.1), adapted for umbrelOS 2.0+:
+#   1. Served over Umbrel's HTTPS gateway (requiresHttps: true) because the
+#      backend sets the mfaPending cookie with Secure whenever NODE_ENV is not
+#      development. ORIGIN is intentionally left unset while PROTOCOL_HEADER and
+#      HOST_HEADER are set so SvelteKit's Node adapter derives event.url.origin
+#      dynamically across <device>.local, LAN IP, and Tailscale instead of
+#      returning 403 CSRF errors on alternate hostnames. APP_URL is derived in
+#      exports.sh and overridable in Umbrel App Settings for OAuth callbacks.
+#   2. Auth whitelist audit (PROXY_AUTH_WHITELIST):
+#      - Path: /api/v1/oauth/callback (exact path only).
+#      - Who calls it: the admin's browser returning from Google/Microsoft OAuth
+#        consent for OAuth Mailbox ingestion.
+#      - What authenticates it: a single-use, 10-minute HMAC-SHA256 signed state
+#        parameter keyed by ENCRYPTION_KEY and bound to one in-flight ingestion
+#        source. Missing/forged/replayed state returns HTTP 400 with no writes
+#        or token disclosure.
+#      - What else lives under the prefix: nothing; only GET /callback exists in
+#        packages/backend/src/api/routes/oauth.routes.ts, proxied by SvelteKit's
+#        routes/api/[...slug]/+server.ts (API-only handler, no page actions).
+#        All UI pages, first-admin /setup (/api/v1/auth/setup), login, and every
+#        REST API route remain strictly behind Umbrel's login.
+#   3. Siblings are addressed by their full Umbrel container names
+#      (yakitori-open-archiver_<service>_1) so DNS on umbrel_main_network never
+#      collides with other apps' postgres, valkey, meilisearch, or tika services.
+#   4. All durable state lives under APP_DATA_DIR/data/ (archive, postgres,
+#      valkey, meilisearch). Archived emails and attachments are AES-256
+#      encrypted at rest with a per-device key derived in exports.sh. Optional
+#      read-only folderAccess mounts user archives at /imports for Local Path
+#      PST/Mbox/EML ingestion.
+#   5. All database, cache, search, JWT, and encryption secrets are derived per
+#      device in exports.sh. Valkey runs with --appendonly yes and --requirepass
+#      via docker-entrypoint.sh so it drops privileges to uid 999 while keeping
+#      the password out of static compose arguments.
+#   6. Rate limiting is raised (RATE_LIMIT_MAX_REQUESTS=1000/min) because the
+#      gateway forwards X-Forwarded-For: 127.0.0.1 for every client. Worker
+#      concurrency, indexing heap (1024 MB), Meilisearch indexing memory
+#      (512 MB), and Tika JVM heap (-Xmx512m) are tuned for Umbrel coexistence.
+#   7. Telemetry is disabled (MEILI_NO_ANALYTICS=true, DO_NOT_TRACK=1). All
+#      images are pinned to release tags and multi-arch (amd64 + arm64) digests.
+#      UPDATE NOTE: Keep PostgreSQL on 17.x AND Meilisearch on v1.38.x across
+#      updates unless a tested migration is shipped; Meilisearch refuses to open
+#      an index directory created by a different minor version.
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: yakitori-open-archiver_web_1
+      APP_PORT: 3000
+      # Exact callback path only; UI, /setup, and all API routes stay behind Umbrel login.
+      PROXY_AUTH_WHITELIST: "/api/v1/oauth/callback"
+
+  postgres:
+    image: postgres:17.12-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    restart: on-failure
+    # The official entrypoint starts as root, chowns PGDATA, then drops to postgres. Do not set user:.
+    stop_grace_period: 1m
+    environment:
+      POSTGRES_DB: open_archive
+      POSTGRES_USER: openarchiver
+      POSTGRES_PASSWORD: ${APP_OPEN_ARCHIVER_POSTGRES_PASSWORD}
+    volumes:
+      - ${APP_DATA_DIR}/data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: on first boot the image runs a socket-only server during initdb.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U openarchiver -d open_archive"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  valkey:
+    image: valkey/valkey:8.1.5-alpine@sha256:918228e4ff7da6b3a4213cb18067f6e09d9f0503d0a08868699ba227cff71861
+    restart: on-failure
+    stop_grace_period: 30s
+    # Re-enter docker-entrypoint.sh so valkey-server chowns /data and drops from
+    # root to uid 999 while reading the password from the environment.
+    entrypoint:
+      - sh
+      - -c
+      - exec docker-entrypoint.sh valkey-server --appendonly yes --requirepass "$$VALKEY_PASSWORD"
+    environment:
+      VALKEY_PASSWORD: ${APP_OPEN_ARCHIVER_VALKEY_PASSWORD}
+      REDISCLI_AUTH: ${APP_OPEN_ARCHIVER_VALKEY_PASSWORD}
+      VALKEYCLI_AUTH: ${APP_OPEN_ARCHIVER_VALKEY_PASSWORD}
+    volumes:
+      - ${APP_DATA_DIR}/data/valkey:/data
+    healthcheck:
+      # valkey-cli exits 0 even on NOAUTH, so require the PONG reply.
+      test: ["CMD-SHELL", "valkey-cli -h 127.0.0.1 ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 15s
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.38.0@sha256:5a598ce9cec7b33db09a6a60b55d735e97e7b5632c35c9ad1a2e8fb9e3796654
+    restart: on-failure
+    stop_grace_period: 1m
+    user: "1000:1000"
+    environment:
+      MEILI_MASTER_KEY: ${APP_OPEN_ARCHIVER_MEILI_MASTER_KEY}
+      MEILI_ENV: production
+      MEILI_NO_ANALYTICS: "true"
+      MEILI_SCHEDULE_SNAPSHOT: "86400"
+      MEILI_MAX_INDEXING_MEMORY: 512Mb
+    volumes:
+      - ${APP_DATA_DIR}/data/meilisearch:/meili_data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:7700/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+
+  tika:
+    image: apache/tika:4.1.0-full@sha256:d69fab827fa004a5e1db786e6d78da947a6cfeedbf595bc5c353ef99622bb2e2
+    restart: on-failure
+    stop_grace_period: 30s
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx512m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9998/version"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+      start_period: 60s
+
+  web:
+    image: logiclabshq/open-archiver:v0.7.0@sha256:49caaa868ac5284af149e1e8eaaaa93c74638b296f03c70963718d19fe0c582c
+    restart: on-failure
+    init: true
+    stop_grace_period: 30s
+    user: "1000:1000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      meilisearch:
+        condition: service_healthy
+      tika:
+        condition: service_healthy
+    environment:
+      HOME: /tmp
+      NODE_ENV: production
+      PORT: "3000"
+      PORT_FRONTEND: "3000"
+      PORT_BACKEND: "4000"
+      APP_URL: ${APP_OPEN_ARCHIVER_URL}
+      PROTOCOL_HEADER: x-forwarded-proto
+      HOST_HEADER: host
+      DATABASE_URL: postgresql://openarchiver:${APP_OPEN_ARCHIVER_POSTGRES_PASSWORD}@yakitori-open-archiver_postgres_1:5432/open_archive
+      REDIS_HOST: yakitori-open-archiver_valkey_1
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${APP_OPEN_ARCHIVER_VALKEY_PASSWORD}
+      REDIS_TLS_ENABLED: "false"
+      MEILI_HOST: http://yakitori-open-archiver_meilisearch_1:7700
+      MEILI_MASTER_KEY: ${APP_OPEN_ARCHIVER_MEILI_MASTER_KEY}
+      TIKA_URL: http://yakitori-open-archiver_tika_1:9998
+      STORAGE_TYPE: local
+      STORAGE_LOCAL_ROOT_PATH: /var/data/open-archiver
+      STORAGE_ENCRYPTION_KEY: ${APP_OPEN_ARCHIVER_STORAGE_ENCRYPTION_KEY}
+      JWT_SECRET: ${APP_OPEN_ARCHIVER_JWT_SECRET}
+      JWT_EXPIRES_IN: 7d
+      ENCRYPTION_KEY: ${APP_OPEN_ARCHIVER_ENCRYPTION_KEY}
+      BODY_SIZE_LIMIT: 512M
+      RATE_LIMIT_WINDOW_MS: "60000"
+      RATE_LIMIT_MAX_REQUESTS: "1000"
+      SYNC_FREQUENCY: "* * * * *"
+      ENABLE_DELETION: "false"
+      ALL_INCLUSIVE_ARCHIVE: "false"
+      ARCHIVE_DRAFTS: "false"
+      INGESTION_WORKER_CONCURRENCY: "2"
+      INGESTION_EMAIL_CONCURRENCY: "2"
+      INDEXING_WORKER_CONCURRENCY: "2"
+      INDEXING_WORKER_MAX_OLD_SPACE_MB: "1024"
+      MEILI_INDEXING_CHUNK: "15"
+      LOG_LEVEL: info
+      DO_NOT_TRACK: "1"
+    volumes:
+      - ${APP_DATA_DIR}/data/archive:/var/data/open-archiver
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/v1/auth/status"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
