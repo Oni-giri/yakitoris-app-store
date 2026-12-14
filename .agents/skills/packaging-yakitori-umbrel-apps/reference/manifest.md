@@ -36,7 +36,7 @@ description: >-
 
   Requirements, auth bypasses, caveats.
 releaseNotes: >-
-  Initial Umbrel package of Example 1.4.2 (amd64 and arm64), ...
+  Initial Umbrel package of Example 1.4.2, ...
 developer: Upstream Author or Org
 website: https://example.com
 dependencies: []

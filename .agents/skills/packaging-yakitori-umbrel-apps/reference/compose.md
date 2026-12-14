@@ -39,12 +39,12 @@ services:
 ## Images
 
 - **Pin every service, including** databases, nginx and busybox init jobs, and every image named in an environment variable that the app pulls at runtime.
-- **Get the reference from the script.** Run `scripts/resolve-image.mjs <image>:<tag>`. It prints the multi-arch **index** digest and fails unless both linux/amd64 and linux/arm64 are present. Never use a per-platform manifest digest; it pins a single architecture.
+- **Get the reference from the script.** Run `scripts/resolve-image.mjs <image>:<tag>`. It prints the **index** digest when the image is multi-arch, fails if linux/amd64 is missing, and warns if linux/arm64 is. Never pin a per-platform manifest digest out of a multi-arch index; it drops the other architectures.
 - **Pick the right tag:**
   - Use the exact release tag, such as `1.4.2`, `v1.4.2` or `17.6-alpine`. Avoid moving tags (`latest`, `main`, `17`, `alpine`) even when pinned by digest. A moving tag hides which release is running and defeats the update workflows.
   - If upstream publishes only `latest`, look for a commit or date tag first. Failing that, use `latest@sha256:…` and add a `# yakitori-allow: image.latest <reason>` comment explaining why no versioned tag exists.
 - **Stay on the database's major version.** Never bump a database major (Postgres 16→17, MongoDB 6→7) by changing the tag. The existing data directory will refuse to start. Keep the major unless you ship a tested migration.
-- **Wrapper images** (`ghcr.io/oni-giri/*`): use one only when upstream has no usable multi-arch image or needs glue that compose cannot express. The image must be built by CI for both architectures from a public repo, with versioned tags.
+- **Wrapper images** (`ghcr.io/oni-giri/*`): use one only when upstream publishes no usable image or needs glue that compose cannot express. The image must be built by CI from a public repo, for amd64 at least, with versioned tags that are never rebuilt in place.
 - **No `build:`, and no `image:` with `${...}`.** umbreld pulls the literal string.
 
 ## Service-to-service networking

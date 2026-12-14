@@ -10,7 +10,7 @@
         "repo": "Oni-giri/act-ci",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/oni-giri/act-ci",
@@ -36,7 +36,7 @@
         "repo": "trahloff/Aldine",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/trahloff/aldine-app",
@@ -69,7 +69,7 @@
         "repo": "Oni-giri/anki-sync-hub",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/oni-giri/anki-sync-hub",
@@ -121,7 +121,7 @@
         "repo": "Oni-giri/browser-pier",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/oni-giri/browser-pier",
@@ -154,7 +154,7 @@
         "repo": "chartbrew/chartbrew",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "razvanilin/chartbrew",
@@ -181,7 +181,7 @@
         "repo": "chartdb/chartdb",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/chartdb/chartdb",
@@ -204,7 +204,7 @@
         "repo": "nojusmorkunas/conatus",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/nojusmorkunas/conatus",
@@ -265,7 +265,7 @@
         "repo": "baselhusam/daily-hub",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/baselhusam/daily-hub",
@@ -292,7 +292,7 @@
         "repo": "oni-giri/deepseek-harness",
         "tagPattern": "^([0-9]+\\.[0-9]+\\.[0-9]+(?:-rc\\.[0-9]+)?)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/oni-giri/deepseek-harness",
@@ -311,7 +311,7 @@
         "repo": "kgoedecke/doop",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/oni-giri/doop-umbrel",
@@ -329,7 +329,7 @@
         "Dockerfile",
         ".env"
       ],
-      "reviewNotes": "Wrapper image ghcr.io/oni-giri/doop-umbrel, built for amd64 and arm64 by Oni-giri/doop-umbrel. Keep PostgreSQL 16 unchanged."
+      "reviewNotes": "Wrapper image ghcr.io/oni-giri/doop-umbrel (amd64), built by Oni-giri/doop-umbrel. Keep PostgreSQL 16 unchanged."
     },
     {
       "id": "yakitori-edentext",
@@ -339,7 +339,7 @@
         "repo": "stffnb/edentext",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/stffnb/edentext",
@@ -363,7 +363,7 @@
         "repo": "glitchtip/glitchtip-backend",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "glitchtip/glitchtip",
@@ -385,7 +385,7 @@
         "repo": "ENTERPILOT/GoModel",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "enterpilot/gomodel",
@@ -416,7 +416,7 @@
         "repo": "bodaay/HuggingFaceModelDownloader",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/bodaay/huggingfacemodeldownloader",
@@ -437,7 +437,7 @@
         "repo": "Infisical/infisical",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "infisical/infisical",
@@ -464,7 +464,7 @@
         "repo": "croffasia/itsaplan",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/croffasia/itsaplan-api",
@@ -507,7 +507,7 @@
         "repo": "ridafkih/keeper.sh",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/ridafkih/keeper-standalone",
@@ -546,7 +546,7 @@
         "repo": "langfuse/langfuse",
         "tagPattern": "^v(4\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "langfuse/langfuse",
@@ -584,7 +584,7 @@
         "repo": "hieunc229/mailflare",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/hieunc229/mailflare",
@@ -611,7 +611,7 @@
         "repo": "mapleprivacylabs/maple-proxy",
         "tagPattern": "^([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/mapleprivacylabs/maple-proxy",
@@ -650,7 +650,7 @@
         "repo": "getmaxun/maxun",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "getmaxun/maxun-backend",
@@ -699,7 +699,7 @@
         "repo": "samanhappy/mcphub",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "samanhappy/mcphub",
@@ -726,7 +726,7 @@
         "repo": "mcpjungle/MCPJungle",
         "tagPattern": "^([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/mcpjungle/mcpjungle",
@@ -751,7 +751,7 @@
         "repo": "mcpspan/mcpspan",
         "tagPattern": "^core/v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/mcpspan/core-api",
@@ -783,7 +783,7 @@
         "repo": "n8n-io/n8n",
         "tagPattern": "^n8n@(3\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "n8nio/n8n",
@@ -815,7 +815,7 @@
         "includePrereleases": true,
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+(?:b[0-9]+)?)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/tencentcloud/octop",
@@ -843,7 +843,7 @@
         "repo": "LogicLabs-OU/OpenArchiver",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "logiclabshq/open-archiver",
@@ -870,7 +870,7 @@
         "repo": "OpenTodoApp/OpenTodo",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/opentodoapp/opentodo",
@@ -901,7 +901,7 @@
         "repo": "oxynote/oxynote",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/oxynote/oxynote",
@@ -932,7 +932,7 @@
         "repo": "dellarb/registreasy",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/dellarb/registreasy",
@@ -965,7 +965,7 @@
         "repo": "spro1/taskhouse",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/spro1/taskhouse",
@@ -995,7 +995,7 @@
         "repo": "tirrenotechnologies/tirreno",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "tirreno/tirreno",
@@ -1019,7 +1019,7 @@
         "repo": "pwurbs/wuflow",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": true,
+      "requireArm64": false,
       "images": [
         {
           "repo": "ghcr.io/pwurbs/wuflow",

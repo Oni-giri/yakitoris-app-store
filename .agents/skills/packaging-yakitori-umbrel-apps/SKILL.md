@@ -45,8 +45,8 @@ Every rule here has broken a real package. The checker enforces the rules marked
 
 **Images**
 
-5. ✔ Write every image as `registry/repo:<release-tag>@sha256:<multi-arch index digest>`.
-   - The index must cover both `linux/amd64` and `linux/arm64`.
+5. ✔ Write every image as `registry/repo:<release-tag>@sha256:<digest>`.
+   - The image must cover `linux/amd64`. `linux/arm64` is welcome but not required: when upstream publishes a multi-arch index, pin the index digest; an amd64-only image is a checker warning, and the manifest `description` should say the app runs on amd64 only.
    - The reference must be a literal, with no `${...}`, because umbreld pulls images from the raw YAML before it interpolates anything.
    - Do not use `build:`.
    - Get the reference from `scripts/resolve-image.mjs`; never copy a digest by hand.
@@ -113,7 +113,7 @@ Copy this checklist into your reply and tick items off as you go:
 ```
 New package: yakitori-<slug>
 - [ ] 1. Upstream discovery: license, latest stable release, Docker docs, service topology, first-run flow
-- [ ] 2. Gate: browser UI, amd64+arm64 images, no host-root access needed
+- [ ] 2. Gate: browser UI, amd64 images, no host-root access needed
 - [ ] 3. Pick port (scripts/check.sh reports collisions) and copy templates/
 - [ ] 4. Pin every image with scripts/resolve-image.mjs
 - [ ] 5. Write compose: unique hostnames, data/ mounts, healthchecks, secrets
@@ -137,11 +137,11 @@ New package: yakitori-<slug>
 **Step 2: gate.** Stop and tell the user if any of these hold:
 
 - the app has no browser UI
-- it ships only amd64 images
+- it ships no amd64 image
 - it needs `docker.sock`
 - it needs a fixed public domain before the local UI works
 
-Wrapper images under `ghcr.io/oni-giri/` are allowed, but only as multi-arch images built in CI.
+Wrapper images under `ghcr.io/oni-giri/` are allowed, but only when built in CI from a public repo, with immutable versioned tags (amd64 at least).
 
 **Steps 3–7: write the files.** Copy `templates/umbrel-app.yml`, `templates/docker-compose.yml` and `templates/exports.sh` into `yakitori-<slug>/`. They follow this store's current style and pass the checker as they are. Then:
 
@@ -163,7 +163,7 @@ New packages use:
 
 - `manifestVersion: 2.0`
 - `storage.dataRoot: data`
-- `releaseNotes` along the lines of "Initial Umbrel package of <App> <version> (amd64 and arm64)…"
+- `releaseNotes` along the lines of "Initial Umbrel package of <App> <version>…"
 
 Start `docker-compose.yml` with a numbered header comment that lists every adaptation from upstream and why.
 
@@ -206,7 +206,7 @@ Official findings appear with an `official:` prefix. The checker already drops t
 
 Fix every error, run the checker again, and repeat until it reports no errors. Read every warning, and either fix it or be ready to explain it.
 
-A deliberate exception is allowed only for host access (`access.*`), a genuinely single-architecture image (`image.architecture`), an image with no versioned tag (`image.latest`), a one-shot service that must not restart (`service.restart`), or an isolated internal network (`compose.networks`). The checker refuses `yakitori-allow` for anything else. Add a comment in the file, with a reason of at least three words:
+A deliberate exception is allowed only for host access (`access.*`), an image with no versioned tag (`image.latest`), a one-shot service that must not restart (`service.restart`), or an isolated internal network (`compose.networks`). The checker refuses `yakitori-allow` for anything else. Add a comment in the file, with a reason of at least three words:
 
 ```yaml
 # yakitori-allow: access.privileged isolated Docker-in-Docker runner, socket stays inside data/
@@ -222,7 +222,7 @@ Resolve an image pin:
 
 ```bash
 node .agents/skills/packaging-yakitori-umbrel-apps/scripts/resolve-image.mjs ghcr.io/owner/app:1.2.3
-# prints: ghcr.io/owner/app:1.2.3@sha256:...  (fails if amd64 or arm64 is missing)
+# prints: ghcr.io/owner/app:1.2.3@sha256:...  (fails without amd64; warns without arm64)
 ```
 
 ## Test on a device

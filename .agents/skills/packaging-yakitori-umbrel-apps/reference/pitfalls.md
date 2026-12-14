@@ -74,14 +74,14 @@ Each entry is one real failure in this repository: what broke, why, and the rule
 - **A webp icon, then an SVG with masks, rendered badly.** Icons are cached by URL. **Rule:** use a flat SVG or PNG, and change the URL when you replace the icon.
 - ✔ **Invalid categories** (`productivity`, `developer-tools`). **Rule:** use the official category list.
 - ✔ **Port collisions with official apps** (ARTEX 8787 = readarr, DeepSeek Harness 8734 = kimai). If a user installs both, the second app gets no route. **Rule:** check against the official store.
-- **amd64-only images** (ARTEX, BrowserPier, Doop wrapper) fail to pull on arm64 devices. **Rule:** use multi-arch images. Otherwise state it in the description and the README Arch column, and acknowledge it in the file.
+- **amd64-only images** (ARTEX, Doop wrapper) fail to pull on arm64 devices. This store does not require arm64 (since 2026-12-14), so they are allowed. **Rule:** prefer multi-arch images when upstream has them; otherwise say so in the description and the README Arch column.
 - **Apps were removed with no recorded reason**, stranding existing installs. **Rule:** prefer `disabled: true`, and record why in the commit message.
 
 ## Automation (update workflows)
 
 `.github/workflows/update-apps.yml` runs `.github/scripts/update-apps.mjs` nightly over every app in `.github/update-config.json`. It opens one rolling PR per app (`update/<app-id>`) and merges it straight away when it is a plain version bump. It leaves the PR open for review when check.sh fails, a guard fails, the major version changes, or an upstream file listed in the app's `holdPaths` changed. Before comparing, it replaces the release's own version number with a placeholder and drops comments.
 
-- **Every new app needs a config entry.** Add `source`, `images` (with `expectedCount` and `envVar` for image refs set through an env var) and `holdPaths`: the upstream compose example and env template that the package mirrors. Images that release separately from the app go under `components`; updating one bumps `-umbrel.N`.
+- **Every new app needs a config entry.** Leave `requireArm64` false: the store does not require arm64, and the updater always requires amd64. Add `source`, `images` (with `expectedCount` and `envVar` for image refs set through an env var) and `holdPaths`: the upstream compose example and env template that the package mirrors. Images that release separately from the app go under `components`; updating one bumps `-umbrel.N`.
 
 When you write or modify the workflow or script:
 
@@ -90,7 +90,7 @@ When you write or modify the workflow or script:
   2. assert the key set is unchanged
   3. run `scripts/check.sh <id> --base origin/master` before committing
 - **Never push a digest change without a version bump**; it never reaches devices.
-- **Verify the digest is a multi-arch index** with amd64 and arm64. Use an index-only `Accept` header and inspect `manifests[].platform`.
+- **Verify the image covers linux/amd64**, and pin the index digest when it is multi-arch. Inspect `manifests[].platform` (or the config blob of a single-platform image).
 - **Go through a PR, even when auto-merging.** Every push to `master` ships to every device within minutes; the PR records what was checked, and a closed PR marks a rejected version.
 - **Version regexes must accept the store's suffixes** (`-umbrel.N`). Otherwise the job fails every night after the first patch release.
 - **Treat a database major-version change upstream as a stop**, not a bump; see the Keeper workflow's PostgreSQL major check.
