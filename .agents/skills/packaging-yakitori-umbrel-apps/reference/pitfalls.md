@@ -79,7 +79,11 @@ Each entry is one real failure in this repository: what broke, why, and the rule
 
 ## Automation (update workflows)
 
-`.github/workflows/update-*.yml` bump images nightly. When you write or modify one:
+`.github/workflows/update-apps.yml` runs `.github/scripts/update-apps.mjs` nightly over every app in `.github/update-config.json`. It opens one rolling PR per app (`update/<app-id>`) and merges it straight away when it is a plain version bump. It leaves the PR open for review when check.sh fails, a guard fails, the major version changes, or an upstream file listed in the app's `holdPaths` changed. Before comparing, it replaces the release's own version number with a placeholder and drops comments.
+
+- **Every new app needs a config entry.** Add `source`, `images` (with `expectedCount` and `envVar` for image refs set through an env var) and `holdPaths`: the upstream compose example and env template that the package mirrors. Images that release separately from the app go under `components`; updating one bumps `-umbrel.N`.
+
+When you write or modify the workflow or script:
 
 - **Regex YAML edits are dangerous.** An `(?s)` flag made `.*` swallow the rest of the manifest after `releaseNotes`. Edit with a YAML-aware tool, or at minimum:
   1. re-parse the result
@@ -87,7 +91,7 @@ Each entry is one real failure in this repository: what broke, why, and the rule
   3. run `scripts/check.sh <id> --base origin/master` before committing
 - **Never push a digest change without a version bump**; it never reaches devices.
 - **Verify the digest is a multi-arch index** with amd64 and arm64. Use an index-only `Accept` header and inspect `manifests[].platform`.
-- **Open a PR instead of pushing to `master`.** Every push to `master` ships to every device within minutes.
+- **Go through a PR, even when auto-merging.** Every push to `master` ships to every device within minutes; the PR records what was checked, and a closed PR marks a rejected version.
 - **Version regexes must accept the store's suffixes** (`-umbrel.N`). Otherwise the job fails every night after the first patch release.
 - **Treat a database major-version change upstream as a stop**, not a bump; see the Keeper workflow's PostgreSQL major check.
 - **Keep releaseNotes regexes in step with the YAML.** They must handle `releaseNotes: ""` and multi-paragraph `>-` blocks.

@@ -1,5 +1,6 @@
 {
   "minAgeDays": 3,
+  "autoMerge": true,
   "apps": [
     {
       "id": "yakitori-act-ci",
@@ -16,6 +17,9 @@
           "tagTemplate": "{version}",
           "expectedCount": 1
         }
+      ],
+      "holdPaths": [
+        "docker-compose.yml"
       ],
       "assetsRepo": "Oni-giri/act-ci",
       "watchPaths": [
@@ -45,6 +49,10 @@
           "expectedCount": 1
         }
       ],
+      "holdPaths": [
+        "docker-compose.yml",
+        "deploy/docker-compose.prod.yml"
+      ],
       "assetsRepo": "trahloff/Aldine",
       "watchPaths": [
         "docker-compose",
@@ -68,6 +76,10 @@
           "tagTemplate": "{version}",
           "expectedCount": 3
         }
+      ],
+      "holdPaths": [
+        "compose.yaml",
+        "packaging/umbrel/anki-sync-hub/docker-compose.yml"
       ],
       "assetsRepo": "Oni-giri/anki-sync-hub",
       "watchPaths": [
@@ -97,6 +109,7 @@
           "expectedCount": 1
         }
       ],
+      "holdPaths": [],
       "releaseUrlTemplate": "https://github.com/BaaRai/ARTEX/releases",
       "reviewNotes": "Wrapper image built from BaaRai/ARTEX (amd64 only). Keep PostgreSQL major version unchanged."
     },
@@ -108,13 +121,24 @@
         "repo": "Oni-giri/browser-pier",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": false,
+      "requireArm64": true,
       "images": [
         {
           "repo": "ghcr.io/oni-giri/browser-pier",
           "tagTemplate": "{version}",
           "expectedCount": 1
+        },
+        {
+          "repo": "ghcr.io/oni-giri/browser-pier-chromium",
+          "envVar": "BROWSERPIER_BROWSER_IMAGE",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
         }
+      ],
+      "holdPaths": [
+        "deploy/docker-compose.yml",
+        "deploy/.env.example",
+        "umbrel/yakitori-browserpier/docker-compose.yml"
       ],
       "watchPaths": [
         "docker-compose",
@@ -137,6 +161,10 @@
           "tagTemplate": "{version}",
           "expectedCount": 2
         }
+      ],
+      "holdPaths": [
+        "docker-compose.yml",
+        ".env-template"
       ],
       "watchPaths": [
         "docker-compose",
@@ -161,6 +189,7 @@
           "expectedCount": 1
         }
       ],
+      "holdPaths": [],
       "watchPaths": [
         "Dockerfile",
         "docker-compose",
@@ -190,6 +219,10 @@
           "expectedCount": 2
         }
       ],
+      "holdPaths": [
+        "docker-compose.yml",
+        ".env.example"
+      ],
       "assetsRepo": "nojusmorkunas/conatus",
       "watchPaths": [
         "docker-compose",
@@ -198,7 +231,31 @@
         "proxy.ts",
         "app/api/v1"
       ],
-      "reviewNotes": "Check upstream docker-compose.yml, .env.example, and /api/v1 auth routes. Also check if nojusmorkunas/conatus-mcp has a newer release."
+      "reviewNotes": "Check upstream docker-compose.yml, .env.example, and /api/v1 auth routes.",
+      "components": [
+        {
+          "name": "conatus-mcp",
+          "source": {
+            "type": "github-release",
+            "repo": "nojusmorkunas/conatus-mcp",
+            "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
+          },
+          "images": [
+            {
+              "repo": "ghcr.io/nojusmorkunas/conatus-mcp",
+              "tagTemplate": "{version}",
+              "expectedCount": 1
+            }
+          ],
+          "holdPaths": [
+            "docker-compose.yml",
+            ".env.example"
+          ],
+          "watchPaths": [
+            "src/http.ts"
+          ]
+        }
+      ]
     },
     {
       "id": "yakitori-daily-hub",
@@ -216,6 +273,10 @@
           "expectedCount": 2
         }
       ],
+      "holdPaths": [
+        "docker-compose.yml",
+        ".env.example"
+      ],
       "assetsRepo": "baselhusam/daily-hub",
       "watchPaths": [
         "docker-compose",
@@ -231,12 +292,6 @@
         "repo": "oni-giri/deepseek-harness",
         "tagPattern": "^([0-9]+\\.[0-9]+\\.[0-9]+(?:-rc\\.[0-9]+)?)$"
       },
-      "upstreamNotice": {
-        "type": "github-release",
-        "repo": "deepseek-ai/deepseek-harness",
-        "includePrereleases": true,
-        "tagPattern": "^dsh-v([0-9]+\\.[0-9]+\\.[0-9]+(?:-[A-Za-z0-9.]+)?)$"
-      },
       "requireArm64": true,
       "images": [
         {
@@ -245,6 +300,7 @@
           "expectedCount": 1
         }
       ],
+      "holdPaths": [],
       "releaseUrlTemplate": "https://github.com/deepseek-ai/deepseek-harness/releases"
     },
     {
@@ -255,7 +311,7 @@
         "repo": "kgoedecke/doop",
         "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
       },
-      "requireArm64": false,
+      "requireArm64": true,
       "images": [
         {
           "repo": "ghcr.io/oni-giri/doop-umbrel",
@@ -263,13 +319,17 @@
           "expectedCount": 1
         }
       ],
+      "holdPaths": [
+        "docker-compose.yml",
+        ".env.example"
+      ],
       "assetsRepo": "kgoedecke/doop",
       "watchPaths": [
         "docker-compose",
         "Dockerfile",
         ".env"
       ],
-      "reviewNotes": "Wrapper image ghcr.io/oni-giri/doop-umbrel (amd64 only). Keep PostgreSQL 16 unchanged."
+      "reviewNotes": "Wrapper image ghcr.io/oni-giri/doop-umbrel, built for amd64 and arm64 by Oni-giri/doop-umbrel. Keep PostgreSQL 16 unchanged."
     },
     {
       "id": "yakitori-edentext",
@@ -287,6 +347,7 @@
           "expectedCount": 1
         }
       ],
+      "holdPaths": [],
       "assetsRepo": "stffnb/edentext",
       "watchPaths": [
         "Dockerfile",
@@ -310,6 +371,9 @@
           "expectedCount": 1
         }
       ],
+      "holdPaths": [
+        "compose.yml"
+      ],
       "releaseUrlTemplate": "https://gitlab.com/glitchtip/glitchtip-backend/-/releases/{ref}",
       "reviewNotes": "Check GitLab release notes for migration steps or new env vars. Keep PostgreSQL 18 and Valkey 9 unchanged."
     },
@@ -329,6 +393,11 @@
           "expectedCount": 1
         }
       ],
+      "holdPaths": [
+        "docker-compose.yaml",
+        ".env.template",
+        "config/config.example.yaml"
+      ],
       "watchPaths": [
         "docker-compose",
         "Dockerfile",
@@ -338,6 +407,27 @@
         "internal/server/auth.go"
       ],
       "reviewNotes": "Verify /v1, /p, and /mcp routes remain behind NewAuthMiddleware with GOMODEL_MASTER_KEY set, and keep Valkey 9.2 unchanged."
+    },
+    {
+      "id": "yakitori-hfdownloader",
+      "name": "HuggingFace Model Downloader",
+      "source": {
+        "type": "github-release",
+        "repo": "bodaay/HuggingFaceModelDownloader",
+        "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
+      },
+      "requireArm64": true,
+      "images": [
+        {
+          "repo": "ghcr.io/bodaay/huggingfacemodeldownloader",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        }
+      ],
+      "holdPaths": [],
+      "watchPaths": [
+        "Dockerfile"
+      ]
     },
     {
       "id": "yakitori-infisical",
@@ -354,6 +444,10 @@
           "tagTemplate": "v{version}",
           "expectedCount": 1
         }
+      ],
+      "holdPaths": [
+        "docker-compose.prod.yml",
+        ".env.example"
       ],
       "watchPaths": [
         "docker-compose",
@@ -393,6 +487,10 @@
           "expectedCount": 1
         }
       ],
+      "holdPaths": [
+        "docker-compose.yml",
+        ".env.example"
+      ],
       "assetsRepo": "croffasia/itsaplan",
       "watchPaths": [
         "docker-compose",
@@ -417,6 +515,10 @@
           "expectedCount": 1
         }
       ],
+      "holdPaths": [
+        "compose.yaml",
+        "deploy/compose.yaml"
+      ],
       "assetsRepo": "ridafkih/keeper.sh",
       "watchPaths": [
         "docker/standalone",
@@ -437,6 +539,71 @@
       "reviewNotes": "Check upstream's README env table and docker/standalone/ (s6 scripts, Caddyfile, Dockerfile ENV) before merging."
     },
     {
+      "id": "yakitori-langfuse",
+      "name": "Langfuse",
+      "source": {
+        "type": "github-release",
+        "repo": "langfuse/langfuse",
+        "tagPattern": "^v(4\\.[0-9]+\\.[0-9]+)$"
+      },
+      "requireArm64": true,
+      "images": [
+        {
+          "repo": "langfuse/langfuse",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        },
+        {
+          "repo": "langfuse/langfuse-worker",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        },
+        {
+          "repo": "langfuse/ai-gateway",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        }
+      ],
+      "assetsRepo": "langfuse/langfuse",
+      "holdPaths": [
+        "docker-compose.yml",
+        ".env.prod.example"
+      ],
+      "watchPaths": [
+        "docker-compose",
+        ".env",
+        "Dockerfile"
+      ],
+      "reviewNotes": "Keep PostgreSQL 17, ClickHouse and Redis versions unchanged; check ClickHouse migration notes."
+    },
+    {
+      "id": "yakitori-mailflare",
+      "name": "Mailflare",
+      "source": {
+        "type": "github-release",
+        "repo": "hieunc229/mailflare",
+        "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
+      },
+      "requireArm64": true,
+      "images": [
+        {
+          "repo": "ghcr.io/hieunc229/mailflare",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        }
+      ],
+      "assetsRepo": "hieunc229/mailflare",
+      "holdPaths": [
+        "docker-compose.image.yml",
+        ".env.docker.example"
+      ],
+      "watchPaths": [
+        "docker-compose",
+        ".env",
+        "Dockerfile"
+      ]
+    },
+    {
       "id": "yakitori-maple-proxy",
       "name": "Maple Proxy",
       "source": {
@@ -452,8 +619,28 @@
           "expectedCount": 1
         }
       ],
+      "holdPaths": [],
       "releaseUrlTemplate": "https://github.com/MaplePrivacyLabs/Maple/releases",
-      "reviewNotes": "Check proxy/ changes in MaplePrivacyLabs/Maple and verify compatibility with ghcr.io/oni-giri/maple-proxy-umbrel."
+      "reviewNotes": "Check proxy/ changes in MaplePrivacyLabs/Maple and verify compatibility with ghcr.io/oni-giri/maple-proxy-umbrel.",
+      "components": [
+        {
+          "name": "maple-proxy-umbrel front service",
+          "source": {
+            "type": "github-tag",
+            "repo": "Oni-giri/maple-proxy-umbrel",
+            "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
+          },
+          "images": [
+            {
+              "repo": "ghcr.io/oni-giri/maple-proxy-umbrel",
+              "tagTemplate": "{version}",
+              "expectedCount": 1
+            }
+          ],
+          "releaseUrlTemplate": "https://github.com/Oni-giri/maple-proxy-umbrel/releases/tag/{ref}",
+          "minAgeDays": 0
+        }
+      ]
     },
     {
       "id": "yakitori-maxun",
@@ -476,12 +663,85 @@
           "expectedCount": 1
         }
       ],
+      "holdPaths": [
+        "docker-compose.yml"
+      ],
       "watchPaths": [
         "docker-compose",
         ".env",
         "Dockerfile"
       ],
-      "reviewNotes": "Check whether maxun-browser also requires a matching tag update and whether Sequelize schema changes need a migration."
+      "reviewNotes": "Check whether Sequelize schema changes need a migration.",
+      "components": [
+        {
+          "name": "maxun-browser",
+          "source": {
+            "type": "registry-tag",
+            "repo": "docker.io/getmaxun/maxun-browser",
+            "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
+          },
+          "images": [
+            {
+              "repo": "getmaxun/maxun-browser",
+              "tagTemplate": "v{version}",
+              "expectedCount": 1
+            }
+          ],
+          "releaseUrlTemplate": "https://github.com/getmaxun/maxun/releases"
+        }
+      ]
+    },
+    {
+      "id": "yakitori-mcphub",
+      "name": "MCPHub",
+      "source": {
+        "type": "github-release",
+        "repo": "samanhappy/mcphub",
+        "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
+      },
+      "requireArm64": true,
+      "images": [
+        {
+          "repo": "samanhappy/mcphub",
+          "tagTemplate": "{version}",
+          "expectedCount": 1
+        }
+      ],
+      "assetsRepo": "samanhappy/mcphub",
+      "holdPaths": [
+        ".env.example"
+      ],
+      "watchPaths": [
+        "docker-compose",
+        ".env",
+        "Dockerfile",
+        "entrypoint"
+      ]
+    },
+    {
+      "id": "yakitori-mcpjungle",
+      "name": "MCPJungle",
+      "source": {
+        "type": "github-release",
+        "repo": "mcpjungle/MCPJungle",
+        "tagPattern": "^([0-9]+\\.[0-9]+\\.[0-9]+)$"
+      },
+      "requireArm64": true,
+      "images": [
+        {
+          "repo": "ghcr.io/mcpjungle/mcpjungle",
+          "tagTemplate": "{version}-stdio",
+          "expectedCount": 1
+        }
+      ],
+      "assetsRepo": "mcpjungle/MCPJungle",
+      "holdPaths": [
+        "docker-compose.prod.yaml"
+      ],
+      "watchPaths": [
+        "docker-compose",
+        "Dockerfile"
+      ]
     },
     {
       "id": "yakitori-mcpspan",
@@ -503,6 +763,10 @@
           "tagTemplate": "{version}",
           "expectedCount": 1
         }
+      ],
+      "holdPaths": [
+        "docker-compose.yml",
+        ".env.example"
       ],
       "watchPaths": [
         "docker-compose",
@@ -532,6 +796,7 @@
           "expectedCount": 1
         }
       ],
+      "holdPaths": [],
       "watchPaths": [
         "docker/images/n8n",
         "docker/images/runners",
@@ -558,6 +823,10 @@
           "expectedCount": 1
         }
       ],
+      "holdPaths": [
+        "deploy/docker/docker-compose.yml",
+        ".env.example"
+      ],
       "assetsRepo": "TencentCloud/Octop",
       "watchPaths": [
         "docker-compose",
@@ -565,6 +834,33 @@
         "src/octop/api"
       ],
       "reviewNotes": "Audit src/octop/api for any new routes under whitelisted prefixes."
+    },
+    {
+      "id": "yakitori-open-archiver",
+      "name": "Open Archiver",
+      "source": {
+        "type": "github-release",
+        "repo": "LogicLabs-OU/OpenArchiver",
+        "tagPattern": "^v([0-9]+\\.[0-9]+\\.[0-9]+)$"
+      },
+      "requireArm64": true,
+      "images": [
+        {
+          "repo": "logiclabshq/open-archiver",
+          "tagTemplate": "v{version}",
+          "expectedCount": 1
+        }
+      ],
+      "holdPaths": [
+        "docker-compose.yml",
+        ".env.example"
+      ],
+      "watchPaths": [
+        "docker-compose",
+        ".env",
+        "Dockerfile"
+      ],
+      "reviewNotes": "Keep PostgreSQL 17, Valkey 8 and Meilisearch versions unchanged; Meilisearch upgrades need a dump."
     },
     {
       "id": "yakitori-opentodo",
@@ -581,6 +877,11 @@
           "tagTemplate": "{version}",
           "expectedCount": 1
         }
+      ],
+      "holdPaths": [
+        "docker-compose.yml",
+        ".env.example",
+        "deploy/umbrel/docker-compose.yml"
       ],
       "assetsRepo": "OpenTodoApp/OpenTodo",
       "watchPaths": [
@@ -608,6 +909,13 @@
           "expectedCount": 3
         }
       ],
+      "holdPaths": [
+        "docker/prod/docker-compose.example.yaml",
+        "docker/prod/README.md",
+        "docker/env/core.example.env",
+        "docker/env/web.example.env",
+        "docker/env/auth-realtime.example.env"
+      ],
       "assetsRepo": "oxynote/oxynote",
       "watchPaths": [
         "docker/prod",
@@ -631,6 +939,10 @@
           "tagTemplate": "{version}",
           "expectedCount": 1
         }
+      ],
+      "holdPaths": [
+        "docker-compose.yml",
+        ".env.example"
       ],
       "assetsRepo": "dellarb/registreasy",
       "watchPaths": [
@@ -661,6 +973,10 @@
           "expectedCount": 1
         }
       ],
+      "holdPaths": [
+        "docker-compose.yml",
+        ".env.example"
+      ],
       "assetsRepo": "spro1/taskhouse",
       "watchPaths": [
         "docker-compose",
@@ -687,6 +1003,7 @@
           "expectedCount": 1
         }
       ],
+      "holdPaths": [],
       "watchPaths": [
         "docker-compose",
         "Dockerfile",
@@ -709,6 +1026,9 @@
           "tagTemplate": "{version}",
           "expectedCount": 1
         }
+      ],
+      "holdPaths": [
+        "docs/configuration.md"
       ],
       "assetsRepo": "pwurbs/wuflow",
       "watchPaths": [

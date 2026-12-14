@@ -122,7 +122,7 @@ New package: yakitori-<slug>
 - [ ] 8. Auth review: whitelist audit (reference/gateway.md)
 - [ ] 9. scripts/check.sh yakitori-<slug> --check-images → zero errors
 - [ ] 10. Device test (reference/testing.md): install, open http+https, real workflow, restart, persistence
-- [ ] 11. Update README.md table; commit
+- [ ] 11. Add the app to .github/update-config.json (reference/pitfalls.md, "Automation"); update README.md table; commit
 ```
 
 **Step 1: discovery.** Read the upstream self-hosting docs and example compose file at the exact release you will package. Then write down:
