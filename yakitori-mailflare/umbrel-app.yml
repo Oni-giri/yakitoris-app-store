@@ -1,0 +1,212 @@
+manifestVersion: 2.0
+id: yakitori-mailflare
+storage:
+  dataRoot: data
+category: social
+name: Mailflare
+version: "0.6.0"
+tagline: Self-hosted custom-domain email, calendar, Drive, booking, and MCP workspace
+icon: https://raw.githubusercontent.com/hieunc229/mailflare/v0.6.0/public/icon-512.png
+description: >-
+  Mailflare is an open-source, self-hosted alternative to Google Workspace with
+  custom-domain email, routing rules, calendar (with CalDAV/CardDAV sync),
+  booking links, Drive file storage, contacts, JMAP, a built-in AI assistant,
+  and an MCP server. All mail, attachments, Drive files, and daily backups stay
+  on your Umbrel instead of in a cloud database.
+
+
+  This package runs Mailflare's single-container Node server with embedded
+  SQLite and local blob storage under `data/mailflare`, preconfigured with
+  per-device encryption keys for saved MCP tokens and plugin secrets, and ready
+  to work in tandem with Cloudflare Email Routing and Cloudflare Email Sending.
+
+
+  🛠️ SET-UP INSTRUCTIONS
+
+
+  Open Mailflare over HTTPS, visit `/setup`, and create the first admin account
+  (registration closes permanently after the primary admin is created). You can
+  skip DNS setup during `/setup` to use Mailflare locally right away for
+  calendar, Drive, contacts, and IMAP import, or connect a domain to send and
+  receive real email.
+
+
+  **Using Mailflare in tandem with Cloudflare (no open port 25 needed):**
+
+
+  - **Automatic DNS & instant mailboxes:** Create a scoped Cloudflare API token
+  for your domains (`DNS: Edit`, `Zone: Read`, `Zone Settings: Edit`, `Email
+  Routing Rules: Edit`) plus a separate **Account-level** `Email Sending: Edit`
+  policy if sending through Cloudflare, and set `CF_TOKEN` (and `CF_ACCOUNT_ID`
+  for Cloudflare sending) in this app's Environment settings. Adding a domain
+  and creating mailboxes or aliases then configures DNS and Cloudflare Email
+  Routing automatically. Mailflare sends via Cloudflare's Email Sending REST
+  API (no need to deploy Mailflare on Workers); note that Cloudflare's Free
+  plan only sends to verified addresses, while sending to external recipients
+  requires Cloudflare's Workers Paid plan ($5/mo, includes 3,000 emails/mo).
+
+
+  - **Receiving mail through Cloudflare:** Expose this app on a public HTTPS
+  URL (for example via Cloudflare Tunnel—point the tunnel origin at
+  `https://<device>.local:8794` or your Umbrel's HTTPS LAN IP with TLS
+  verification disabled so `X-Forwarded-Proto` stays `https` for CalDAV/CardDAV),
+  set `APP_URL` to that URL, and set a
+  random `INBOUND_WEBHOOK_SECRET` in this app's settings. Then deploy
+  upstream's free `deploy/cloudflare-email-relay` Worker with the same
+  `MAILFLARE_URL` and `INBOUND_WEBHOOK_SECRET`. `CF_EMAIL_WORKER_NAME` already
+  defaults to `mailflare-email-relay` so new routing rules target it
+  automatically.
+
+
+  - **Alternative providers:** You can also send through any SMTP relay
+  (`SMTP_URL`), Resend, or Amazon SES, and receive mail or bounce/complaint
+  feeds through Resend or SES webhooks once `APP_URL` is publicly reachable
+  over HTTPS.
+
+
+  🤖 AI ASSISTANTS
+
+
+  Create a scoped key with **Allow MCP access** under **Settings → API keys**,
+  then point a Streamable HTTP MCP client on your network or tailnet at
+  `https://<device>.local:8794/mcp` (or `<APP_URL>/mcp`) with
+  `Authorization: Bearer <key>`. Mailflare validates the request host against
+  `APP_URL`, so clients must connect using the same host as `APP_URL`.
+
+
+  To connect the built-in email assistant to a local OpenAI-compatible model
+  (such as Ollama on your Umbrel or LAN), set `AI_BASE_URL`, `AI_API_KEY` (use
+  any non-empty placeholder such as `ollama` if your server needs no key), and
+  `AI_MODEL` in this app's Environment settings—providers saved through the
+  Admin UI are restricted to public HTTPS URLs.
+
+
+  ⚠️ GOOD TO KNOW
+
+
+  umbrelOS 2.0 or newer is required, and **HTTPS is mandatory** (session
+  cookies carry `Secure`, responses set `upgrade-insecure-requests`, and
+  CalDAV/CardDAV and Passkeys require HTTPS). Accept or install Umbrel's local
+  certificate, or front the app with a Cloudflare Tunnel / Tailscale Serve
+  HTTPS domain and set `APP_URL`. If you access Mailflare by LAN IP or
+  Tailscale IP, set `APP_URL` to `https://<ip>:8794` so JMAP session URLs, MCP
+  host checks, and realtime WebSockets match that origin (note that browser
+  Passkeys require a hostname such as `https://<device>.local:8794`, a
+  Tailscale Serve `*.ts.net` name, or a custom HTTPS domain—not a bare IP).
+
+
+  All web pages—including `/setup`, `/login`, `/api/auth/*`, booking pages, and
+  Drive share links—stay behind Umbrel's login. Only `/mcp`, `/api/v1`, `/jmap`
+  (`/.well-known/jmap`), `/dav` (`/.well-known/caldav`, `/.well-known/carddav`),
+  `/api/calendar/feed`, `/api/inbound` (plus `/upload`, `/resend`, and `/ses`),
+  `/api/provider-events/resend`, `/api/provider-events/ses`, and
+  `/.well-known/mta-sts.txt` bypass Umbrel's login, and Mailflare authenticates
+  each itself (CalDAV/CardDAV stay disabled at 404 until turned on in **Admin →
+  General**).
+
+
+  The built-in port 25 SMTP listener is disabled by default
+  (`SMTP_INBOUND_PORT=0`) so other apps on Umbrel's shared Docker network
+  cannot inject unauthenticated mail. In the self-hosted Node runtime, job
+  queues live in memory—scheduled sends, undo-send, and in-flight jobs are lost
+  on container restart.
+
+
+  Mailflare is AGPL-3.0 open-core: the free Community edition gives your single
+  admin account unlimited domains, personal mailboxes, aliases, Drive,
+  calendar, JMAP, CalDAV/CardDAV, and MCP. Additional user accounts, shared
+  mailboxes, email forwarding, and custom branding require a paid Mailflare
+  license key. Back up this app's data: SQLite, blobs, and daily backups live
+  under `data/mailflare`, and saved MCP/plugin tokens are encrypted with keys
+  tied to this Umbrel.
+releaseNotes: >-
+  Initial Umbrel package of Mailflare 0.6.0 (amd64 and arm64), preconfigured to
+  work in tandem with Cloudflare Email Routing and Email Sending, with SQLite
+  and local blob persistence, HTTPS sessions, per-device MCP and plugin
+  encryption keys, CalDAV/CardDAV, JMAP, and built-in MCP.
+developer: Hieu Nguyen
+website: https://mailflare.co
+dependencies: []
+repo: https://github.com/hieunc229/mailflare
+support: https://github.com/hieunc229/mailflare/issues
+port: 8794
+requiresHttps: true
+gallery:
+  - https://raw.githubusercontent.com/hieunc229/mailflare/v0.6.0/screenshots/1.png
+  - https://raw.githubusercontent.com/hieunc229/mailflare/v0.6.0/screenshots/2.png
+  - https://raw.githubusercontent.com/hieunc229/mailflare/v0.6.0/screenshots/4.png
+  - https://raw.githubusercontent.com/hieunc229/mailflare/v0.6.0/screenshots/6.png
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+environment:
+  - name: APP_URL
+    services:
+      - web
+    note: >-
+      Public HTTPS address for Passkeys, JMAP, CalDAV/CardDAV, MCP host checks,
+      and webhooks. Leave unset for https://<device>.local:8794, or set
+      https://<ip>:8794 (LAN/Tailscale IP) or your Cloudflare Tunnel domain.
+  - name: CF_TOKEN
+    services:
+      - web
+    note: >-
+      Scoped Cloudflare API token (zone DNS Edit, Zone Read, Zone Settings Edit,
+      Email Routing Rules Edit; plus Account-level Email Sending Edit for
+      sending) for auto-DNS, instant mailbox routing, and REST sending.
+  - name: CF_ACCOUNT_ID
+    services:
+      - web
+    note: >-
+      Cloudflare Account ID paired with CF_TOKEN to send via Cloudflare's Email
+      Sending REST API (Cloudflare requires a Workers Paid plan to send to
+      unverified external recipients; Free sends only to verified addresses).
+  - name: CF_EMAIL_WORKER_NAME
+    default: "mailflare-email-relay"
+    services:
+      - web
+    note: >-
+      Cloudflare Email Routing Worker targeted when Mailflare creates routing
+      rules. Matches upstream's deploy/cloudflare-email-relay Worker by default.
+  - name: INBOUND_WEBHOOK_SECRET
+    services:
+      - web
+    note: >-
+      Long random HMAC secret matching your Cloudflare Email Routing relay
+      Worker to enable signed mail delivery to /api/inbound with no open port 25.
+  - name: INBOUND_REQUIRE_SIGNED_HEADERS
+    default: "1"
+    options:
+      - "1"
+      - "0"
+    services:
+      - web
+    note: >-
+      Keep 1 to require timestamped HMAC header signatures on /api/inbound
+      (blocks replay attacks). Set 0 only for older relay deployments.
+  - name: SMTP_URL
+    services:
+      - web
+    note: >-
+      Optional outbound SMTP relay URL (e.g. smtps://user:pass@smtp.host:465)
+      for sending mail; overrides Cloudflare Email Sending when set.
+  - name: AI_BASE_URL
+    services:
+      - web
+    note: >-
+      Optional OpenAI-compatible base URL for the built-in email assistant. Use
+      this for local models (e.g. Ollama on your LAN), which the Admin UI blocks.
+  - name: AI_API_KEY
+    services:
+      - web
+    note: >-
+      API key paired with AI_BASE_URL. Required to activate AI_BASE_URL—set any
+      placeholder such as ollama for keyless local servers.
+  - name: AI_MODEL
+    default: "gpt-4o-mini"
+    services:
+      - web
+    note: >-
+      Default model ID paired with AI_BASE_URL for the built-in email assistant.
+submitter: Yakitori
+submission: https://github.com/Oni-giri/yakitoris-app-store

@@ -1,0 +1,97 @@
+# Mailflare 0.6.0 (all-in-one Node 22 server: Next.js UI, SQLite + local blobs,
+# CalDAV/CardDAV, JMAP, realtime WebSockets, and MCP), adapted for umbrelOS 2.0+:
+#   1. Served over Umbrel's HTTPS gateway (requiresHttps: true) with
+#      TRUST_PROXY=1 so X-Forwarded-Proto: https is trusted for CalDAV/CardDAV
+#      (and fallback origin detection if APP_URL is cleared). APP_URL defaults
+#      to https://${DEVICE_DOMAIN_NAME}:8794 (exports.sh) to satisfy Secure
+#      cookies, Passkeys, JMAP, MCP host checks, and realtime WebSockets, and
+#      can be overridden in the app's Environment settings (e.g. a Cloudflare
+#      Tunnel, LAN IP, or Tailscale HTTPS address).
+#   2. Built-in inbound SMTP listener is disabled by default (SMTP_INBOUND_PORT=0)
+#      and port 25 is not published: every Umbrel app shares umbrel_main_network,
+#      so leaving port 25 open would allow other containers to inject
+#      unauthenticated mail. Pair with Cloudflare's free Email Routing relay
+#      Worker (deploy/cloudflare-email-relay) + INBOUND_WEBHOOK_SECRET, or
+#      Resend/SES webhooks instead.
+#   3. CF_EMAIL_WORKER_NAME defaults to mailflare-email-relay so when CF_TOKEN
+#      is configured, creating mailboxes and aliases automatically targets
+#      upstream's Cloudflare Email Routing relay Worker.
+#      INBOUND_REQUIRE_SIGNED_HEADERS=1 enforces timestamped HMAC signatures on
+#      /api/inbound to prevent replay attacks.
+#   4. Gateway whitelist audit (Umbrel login stays ON; zero Next.js Server
+#      Actions exist in the 0.6.0 codebase):
+#      - /mcp (exact path only): external AI tools via Streamable HTTP;
+#        authenticated by scoped Bearer MCP API key (401 otherwise); no
+#        subroutes exist under /mcp/*.
+#      - /api/v1, /api/v1/*: REST/admin automation clients; every route under
+#        src/app/api/v1/ verifies a scoped Bearer API key or Admin API key
+#        (401 otherwise).
+#      - /jmap, /jmap/*, /.well-known/jmap: JMAP mail clients; authenticated by
+#        JMAP app password or jmap-scoped Bearer key (401 otherwise).
+#      - /dav, /dav/*, /.well-known/caldav, /.well-known/carddav: CalDAV and
+#        CardDAV clients; disabled by default (404 until turned on in
+#        Admin -> General), then requires HTTPS and a dav-scoped app password.
+#      - /api/inbound, /api/inbound/upload, /api/inbound/resend,
+#        /api/inbound/ses (exact paths): Cloudflare Email Routing relay Worker
+#        (HMAC-SHA256 verified against INBOUND_WEBHOOK_SECRET; 503 when unset,
+#        401 when unsigned/invalid; /api/inbound/upload is probed first by the
+#        relay for messages > 4 MB and immediately returns 404 on Node so the
+#        relay falls back to /api/inbound) and signature-verified Resend/SES
+#        inbound webhooks.
+#      - /api/provider-events/resend, /api/provider-events/ses (exact paths):
+#        deliverability bounce/complaint webhooks; Resend verifies Svix HMAC
+#        (503 when unset, 401 when invalid) and SES verifies the secret query
+#        token, TopicArn, and AWS SNS certificate signature (403 when invalid).
+#      - /api/calendar/feed (exact path only): GET-only read-only iCal
+#        subscription feed; enforces authenticateApiKeyValue with exact single
+#        scope calendar:read (401 otherwise; rejects *, mail, JMAP, and write
+#        keys).
+#      - /.well-known/mta-sts.txt: RFC 8461 policy endpoint; returns 404 unless
+#        Host starts with mta-sts.<domain>.
+#      - All web pages, /setup, /login, /api/auth/* (including first-run
+#        /api/auth/register), /api/setup/*, /api/admin/*, /api/backups/*, and
+#        booking/share links remain behind Umbrel's login.
+#   5. All durable state (SQLite WAL DB, blobs, attachments, Drive files, daily
+#      02:00 UTC backups) persists under APP_DATA_DIR/data/mailflare (/data),
+#      owned by the image's node user (uid 1000:1000).
+#   6. MCP_ENCRYPTION_KEY and PLUGIN_ENCRYPTION_KEY are derived per device in
+#      exports.sh so saved MCP tokens and plugin secrets are encrypted at rest
+#      (AES-256-GCM) rather than stored in plaintext.
+#   7. Telemetry is disabled (NEXT_TELEMETRY_DISABLED=1). Pinned to multi-arch
+#      (amd64 + arm64) release tag and index digest.
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: yakitori-mailflare_web_1
+      APP_PORT: 3000
+      # Machine-to-machine endpoints only (audited in header comment above).
+      # Every prefix lists both exact path and /* where subpaths exist.
+      PROXY_AUTH_WHITELIST: "/mcp,/api/v1,/api/v1/*,/jmap,/jmap/*,/.well-known/jmap,/dav,/dav/*,/.well-known/caldav,/.well-known/carddav,/api/calendar/feed,/api/inbound,/api/inbound/upload,/api/inbound/resend,/api/inbound/ses,/api/provider-events/resend,/api/provider-events/ses,/.well-known/mta-sts.txt"
+
+  web:
+    image: ghcr.io/hieunc229/mailflare:0.6.0@sha256:5e5195ff08d70f54978f3751a02a14516afcbe986d9779a5eaed5b2fb88c89f8
+    restart: on-failure
+    init: true
+    stop_grace_period: 1m
+    user: "1000:1000"
+    environment:
+      DATA_DIR: /data
+      PORT: "3000"
+      APP_URL: ${APP_MAILFLARE_URL}
+      TRUST_PROXY: "1"
+      SMTP_INBOUND_PORT: "0"
+      CF_EMAIL_WORKER_NAME: mailflare-email-relay
+      INBOUND_REQUIRE_SIGNED_HEADERS: "1"
+      MCP_ENCRYPTION_KEY: ${APP_MAILFLARE_MCP_ENCRYPTION_KEY}
+      PLUGIN_ENCRYPTION_KEY: ${APP_MAILFLARE_PLUGIN_ENCRYPTION_KEY}
+      NEXT_TELEMETRY_DISABLED: "1"
+      HOME: /tmp
+    volumes:
+      - ${APP_DATA_DIR}/data/mailflare:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/setup/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
