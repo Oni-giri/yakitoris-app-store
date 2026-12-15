@@ -1,4 +1,4 @@
-# Chartbrew 6.0.1, adapted for umbrelOS 2.0+:
+# Chartbrew 6.0.2, adapted for umbrelOS 2.0+:
 #   1. One origin instead of upstream's two (UI :4018, API :4019). `web` runs
 #      the inline Node.js script below (core modules only) from the same image:
 #      it serves the prebuilt UI and proxies /api/* (prefix stripped,
@@ -49,7 +49,7 @@ services:
       PROXY_AUTH_WHITELIST: "/api/v1,/api/v1/*,/mcp,/mcp/oauth/client-metadata,/.well-known/oauth-authorization-server,/.well-known/oauth-authorization-server/*,/.well-known/oauth-protected-resource,/.well-known/oauth-protected-resource/*,/.well-known/openid-configuration,/oauth/token,/oauth/register,/oauth/revoke"
 
   web:
-    image: razvanilin/chartbrew:6.0.1@sha256:65d2fedffc0df3a928a0cb5ad7605c9a4d5bb00cf279b2fa142574417390be1e
+    image: razvanilin/chartbrew:6.0.2@sha256:b9a1c18d770288505911a260f4ed1a2e18e13a82736de39dacde114b552a87dc
     restart: on-failure
     init: true
     stop_grace_period: 15s
@@ -434,7 +434,7 @@ services:
       start_period: 20s
 
   server:
-    image: razvanilin/chartbrew:6.0.1@sha256:65d2fedffc0df3a928a0cb5ad7605c9a4d5bb00cf279b2fa142574417390be1e
+    image: razvanilin/chartbrew:6.0.2@sha256:b9a1c18d770288505911a260f4ed1a2e18e13a82736de39dacde114b552a87dc
     restart: on-failure
     init: true
     stop_grace_period: 1m
