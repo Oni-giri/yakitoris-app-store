@@ -53,4 +53,4 @@ fi
 ALT="${ALT#,}"
 export APP_DOOP_URL_ALT="${ALT}"
 unset -f add
-unset ALT
+unset ALT PORT LOCAL_DOMAIN
