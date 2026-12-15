@@ -3,9 +3,15 @@ name: Check App Updates
 # Checks all apps listed in .github/update-config.json nightly (or a single app
 # on demand via workflow_dispatch) and opens/updates one rolling pull request
 # per app (`update/<app-id>`). Waits for each upstream release to age past the
-# configured cooldown (`minAgeDays`, default 3 days) before opening a PR. Never
-# pushes directly to master, and gates every PR on
+# configured cooldown (`minAgeDays`, default 3 days), and gates every PR on
 # `.agents/skills/packaging-yakitori-umbrel-apps/scripts/check.sh`.
+#
+# Plain version bumps are merged straight away (and so reach devices within
+# minutes). A PR stays open for review only when a guard fails, the major
+# version changes, an upstream file in `holdPaths` changed (including new
+# commented-out settings), the release notes announce a breaking change or an
+# upgrade step, or auto-merge is off (`autoMerge` in the config, or the
+# `no_merge` input below).
 
 on:
   schedule:
@@ -21,8 +27,13 @@ on:
         type: boolean
         required: false
         default: false
+      no_merge:
+        description: "Open or refresh PRs but never merge them"
+        type: boolean
+        required: false
+        default: false
       min_age_days:
-        description: "Override release cooldown delay in days (leave empty for config default: 3; use 0 for urgent fixes)"
+        description: "Override release cooldown delay in days (leave empty for config default: 3). A lower value needs an app ID: use 0 for one urgent fix"
         required: false
         default: ""
 
@@ -31,21 +42,22 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: update-apps-${{ github.event.inputs.app || 'all' }}
+  # One run at a time: runs push branches and merge into master.
+  group: update-apps
   cancel-in-progress: false
 
 jobs:
   check-updates:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Check out app store
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: "22"
 
@@ -54,6 +66,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           INPUT_APP: ${{ github.event.inputs.app }}
           INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+          INPUT_NO_MERGE: ${{ github.event.inputs.no_merge }}
           INPUT_MIN_AGE_DAYS: ${{ github.event.inputs.min_age_days }}
         run: |
           set -euo pipefail
@@ -63,6 +76,9 @@ jobs:
           fi
           if [[ "${INPUT_DRY_RUN}" == "true" ]]; then
             args+=(--dry-run)
+          fi
+          if [[ "${INPUT_NO_MERGE}" == "true" ]]; then
+            args+=(--no-merge)
           fi
           if [[ -n "${INPUT_MIN_AGE_DAYS}" ]]; then
             args+=(--min-age-days "${INPUT_MIN_AGE_DAYS}")

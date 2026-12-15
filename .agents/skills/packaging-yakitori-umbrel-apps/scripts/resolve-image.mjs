@@ -1,13 +1,15 @@
 #!/usr/bin/env node
-// Resolve an image tag to a pinned, multi-arch reference for docker-compose.yml.
+// Resolve an image tag to a pinned reference for docker-compose.yml.
 //
 // Usage:
 //   node resolve-image.mjs <image>:<tag> [<image>:<tag> ...] [--allow-single-arch]
 //
 // Prints one pinned reference per line on stdout (paste it into `image:`), and
 // the platforms it covers on stderr.
-// Exits 1 if any image is missing, private, not a multi-arch index, or lacks
-// linux/amd64 or linux/arm64 (unless --allow-single-arch, which still warns).
+// Exits 1 if any image is missing, private, or lacks linux/amd64. A multi-arch
+// index is preferred (its digest is printed); a single-platform amd64 image or
+// an index without linux/arm64 only warns, since this store does not require
+// arm64. --allow-single-arch is accepted for compatibility and changes nothing.
 //
 // Uses the registry HTTP API anonymously (Docker Hub, ghcr.io, quay.io, lscr.io,
 // gcr.io, and other OCI registries with bearer-token auth). No Docker needed.
@@ -16,7 +18,8 @@ import process from 'node:process'
 
 const INDEX_TYPES = ['application/vnd.oci.image.index.v1+json', 'application/vnd.docker.distribution.manifest.list.v2+json']
 const SINGLE_TYPES = ['application/vnd.oci.image.manifest.v1+json', 'application/vnd.docker.distribution.manifest.v2+json']
-const REQUIRED = ['linux/amd64', 'linux/arm64']
+const REQUIRED = ['linux/amd64']
+const PREFERRED = ['linux/arm64']
 const TIMEOUT_MS = 20_000 // registries normally answer in < 2 s; allow slow mirrors
 
 function parseRef(input) {
@@ -53,6 +56,15 @@ async function token(challenge, image) {
 	return body.token ?? body.access_token
 }
 
+// The image config of a single-platform manifest: where its os/architecture live.
+async function blob(image, digest) {
+	const url = `https://${image.apiHost}/v2/${image.repository}/blobs/${digest}`
+	let res = await get(url)
+	if (res.status === 401) res = await get(url, {Authorization: `Bearer ${await token(res.headers.get('www-authenticate'), image)}`})
+	if (!res.ok) throw new Error(`${image.display}: config blob ${digest}: HTTP ${res.status}`)
+	return res.json()
+}
+
 async function manifest(image, reference, accept) {
 	const url = `https://${image.apiHost}/v2/${image.repository}/manifests/${encodeURIComponent(reference)}`
 	let res = await get(url, {Accept: accept.join(', ')})
@@ -69,19 +81,18 @@ async function resolve(input, allowSingleArch) {
 	if (!res.digest) throw new Error(`${input}: registry did not return a digest`)
 	const ref = `${image.display}:${image.tag}@${res.digest}`
 	if (!INDEX_TYPES.some((t) => mediaType.includes(t)) && !Array.isArray(res.body.manifests)) {
-		const message = `${ref}  [single-platform manifest: not a multi-arch index]`
-		if (!allowSingleArch) throw new Error(message)
-		return {ref, warning: message}
+		const config = res.body.config?.digest ? await blob(image, res.body.config.digest) : null
+		const platform = config?.os && config?.architecture ? `${config.os}/${config.architecture}` : 'unknown'
+		if (platform !== 'linux/amd64') throw new Error(`${ref}  [single-platform manifest for ${platform}: linux/amd64 is required]`)
+		return {ref, platforms: [platform], warning: `${ref}  [single-platform amd64 image: no arm64]`}
 	}
 	const platforms = [...new Set((res.body.manifests ?? []).map((m) => m.platform).filter((p) => p?.os && p.os !== 'unknown').map((p) => `${p.os}/${p.architecture}${p.variant ? `/${p.variant}` : ''}`))]
 	const base = new Set(platforms.map((p) => p.split('/').slice(0, 2).join('/')))
 	const missing = REQUIRED.filter((p) => !base.has(p))
 	const line = `${ref}  [${platforms.join(', ')}]`
-	if (missing.length) {
-		const message = `${line}  MISSING ${missing.join(', ')}`
-		if (!allowSingleArch) throw new Error(message)
-		return {ref, warning: message}
-	}
+	if (missing.length) throw new Error(`${line}  MISSING ${missing.join(', ')}`)
+	const absent = PREFERRED.filter((p) => !base.has(p))
+	if (absent.length) return {ref, platforms, warning: `${line}  no ${absent.join(', ')}`}
 	return {ref, platforms}
 }
 

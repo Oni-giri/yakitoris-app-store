@@ -35,7 +35,7 @@ description: >-
   umbrelOS 2.0 or newer is required. Every page stays behind Umbrel's login;
   only `/mcp` and `/api/v1` bypass it, and Example authenticates both itself.
 releaseNotes: >-
-  Initial Umbrel package of Example 1.4.2 (amd64 and arm64), with PostgreSQL 17,
+  Initial Umbrel package of Example 1.4.2, with PostgreSQL 17,
   HTTPS sessions, and the built-in MCP server.
 developer: Example Org
 website: https://example.com

@@ -92,6 +92,12 @@ const NOT_A_SECRET_VALUE = /^(true|false|yes|no|on|off|none|null|disabled|enable
 // Rules a `# yakitori-allow:` comment may downgrade. Everything else must be fixed.
 const ALLOWABLE_RULE = /^(official:)?(access\.[a-z_]+|image\.architecture|image\.latest|service\.restart|compose\.networks)$/
 
+// Official-lint findings this store reports as warnings: arm64 is not required
+// here (amd64 is: resolve-image.mjs and the updater refuse an image without it).
+const OFFICIAL_WARNING_ONLY = new Map([
+	['image.architecture', 'this store targets amd64; arm64 is welcome but not required'],
+])
+
 // Official-lint findings that are expected differences for a community store.
 const OFFICIAL_EXPECTED = new Map([
 	['manifest.icon', 'community stores must host their own icon URL'],
@@ -981,7 +987,9 @@ exit $status
 			if (!apps.includes(app)) continue
 			// Our checker reports these with store-specific wording; avoid duplicates.
 			if (['access.docker_socket', 'access.privileged', 'access.host_network'].includes(issue.rule)) continue
-			this.issues.push({app, severity: issue.severity, rule: `official:${issue.rule}`, file: issue.file, line: issue.line ?? null, message: issue.message})
+			const severity = OFFICIAL_WARNING_ONLY.has(issue.rule) && issue.severity === 'error' ? 'warning' : issue.severity
+			const message = OFFICIAL_WARNING_ONLY.has(issue.rule) ? `${issue.message} (${OFFICIAL_WARNING_ONLY.get(issue.rule)})` : issue.message
+			this.issues.push({app, severity, rule: `official:${issue.rule}`, file: issue.file, line: issue.line ?? null, message})
 		}
 	}
 

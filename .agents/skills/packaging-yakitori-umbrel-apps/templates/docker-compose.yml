@@ -11,8 +11,8 @@
 #   4. PostgreSQL persists under APP_DATA_DIR/data/db. Uploads persist under
 #      APP_DATA_DIR/data/uploads, owned by the image's uid 1000.
 #   5. Database password and session secret are derived per device in exports.sh.
-#   6. Telemetry is off. All images are pinned to release tags and multi-arch
-#      (amd64 + arm64) index digests.
+#   6. Telemetry is off. All images are pinned to release tags and digests
+#      (the multi-arch index digest when upstream publishes one).
 
 services:
   app_proxy:
