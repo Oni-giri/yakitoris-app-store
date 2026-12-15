@@ -4,7 +4,7 @@ storage:
 id: yakitori-doop
 category: files
 name: Doop
-version: "0.16.0-umbrel.1"
+version: "0.16.0-umbrel.2"
 tagline: Multiplayer design canvas for people and AI agents
 icon: https://raw.githubusercontent.com/kgoedecke/doop/v0.16.0/desktop/app-icon.png
 description: >-
@@ -36,10 +36,10 @@ description: >-
   integrations and agent tools; install it only on an Umbrel you trust and keep
   it updated.
 releaseNotes: >-
-  Fixes a database hostname collision on Umbrel's shared Docker network by
-  connecting Doop to its own Postgres container (yakitori-doop_db_1) instead of
-  bare db, preventing startup authentication failures when other apps with a db
-  service are installed.
+  Moves the database and the generated secrets into the app's data folder, so
+  they are included in backups and move with the app's storage. The move
+  happens automatically on the first start after this update; existing
+  accounts and canvases are kept. The Doop version is unchanged (0.16.0).
 developer: Kai Goedecke
 website: https://doop.design
 repo: https://github.com/kgoedecke/doop

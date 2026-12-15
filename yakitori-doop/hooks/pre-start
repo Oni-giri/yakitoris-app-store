@@ -1,25 +1,81 @@
-#!/bin/sh
-set -eu
-APP_DATA_DIR="${APP_DATA_DIR:-$(readlink -f "$(dirname "$0")/..")}"
+#!/usr/bin/env bash
+# Runs as root on the host before every start. umbrelOS ignores its exit code
+# and may run it several times, so every step is idempotent.
+#
+# 1. Moves state that 0.16.0-umbrel.1 and earlier kept outside the data root
+#    (${APP_DATA_DIR}/postgres and ${APP_DATA_DIR}/secrets) into it, so it is
+#    backed up and follows the data root when the user moves storage.
+# 2. Creates the three random secrets on first start.
+#
+# Secrets stay random files rather than derive_entropy values because existing
+# installs already have a database password and an encryption key that their
+# data depends on.
+set -euo pipefail
 
-mkdir -p "${APP_DATA_DIR}/secrets"
-chmod 755 "${APP_DATA_DIR}/secrets"
+APP_DIR="${APP_DATA_DIR:-$(readlink -f "$(dirname "${BASH_SOURCE[0]}")/..")}"
+DATA_DIR="${APP_DATA_ROOT:-${APP_DIR}/data}"
 
-write_secret() {
-  name="$1"
-  bytes="$2"
-  file="${APP_DATA_DIR}/secrets/${name}"
-  if [ ! -s "$file" ]; then
-    umask 077
-    if [ "$name" = encryption-key ]; then
-      openssl rand -base64 "$bytes" | tr -d '\n' > "$file"
-    else
-      openssl rand -hex "$bytes" > "$file"
-    fi
+log() { echo "yakitori-doop pre-start: $*" >&2; }
+
+# migrate_dir <old> <new> <probe file>
+# Copies <old> into <new> when <old> holds data (<probe> exists) and <new> does
+# not, then removes <old>. Copying instead of renaming works across
+# filesystems; the copy is staged in <new>.migrating so an interrupted run is
+# redone from scratch on the next start.
+migrate_dir() {
+  local old="$1" new="$2" probe="$3"
+  [[ -e "${old}/${probe}" ]] || return 0
+  if [[ -e "${new}/${probe}" ]]; then
+    log "both ${old} and ${new} hold data; keeping ${new} and leaving ${old} untouched"
+    return 0
   fi
-  chmod 644 "$file"
+  if [[ -d "${new}" ]] && [[ -n "$(ls -A "${new}")" ]]; then
+    log "${new} is not empty but has no ${probe}; not migrating ${old}"
+    return 1
+  fi
+  rm -rf "${new}.migrating"
+  cp -a "${old}" "${new}.migrating"
+  if [[ -d "${new}" ]]; then
+    rmdir "${new}"
+  fi
+  mv "${new}.migrating" "${new}"
+  rm -rf "${old}"
+  log "moved ${old} to ${new}"
 }
 
-write_secret auth-secret 32
-write_secret db-password 32
-write_secret encryption-key 32
+mkdir -p "${DATA_DIR}"
+migrate_dir "${APP_DIR}/postgres" "${DATA_DIR}/postgres" PG_VERSION
+migrate_dir "${APP_DIR}/secrets" "${DATA_DIR}/secrets" db-password
+
+SECRETS="${DATA_DIR}/secrets"
+mkdir -p "${SECRETS}"
+chmod 755 "${SECRETS}"
+
+# An existing database or encrypted store needs the secrets it was created
+# with. Never replace a missing one in that case: leave it missing so Doop
+# fails to start instead of starting against unreadable data.
+if [[ -e "${DATA_DIR}/postgres/PG_VERSION" ]]; then
+  for name in auth-secret db-password encryption-key; do
+    if [[ ! -s "${SECRETS}/${name}" ]]; then
+      log "database exists but ${SECRETS}/${name} is missing; not generating a new one"
+      exit 1
+    fi
+  done
+fi
+
+write_secret() {
+  local name="$1" file="${SECRETS}/$1"
+  if [[ ! -s "${file}" ]]; then
+    if [[ "${name}" == encryption-key ]]; then
+      (umask 077 && openssl rand -base64 32 | tr -d '\n' > "${file}.tmp")
+    else
+      (umask 077 && openssl rand -hex 32 > "${file}.tmp")
+    fi
+    mv "${file}.tmp" "${file}"
+  fi
+  chmod 644 "${file}"
+}
+
+write_secret auth-secret
+write_secret db-password
+write_secret encryption-key
