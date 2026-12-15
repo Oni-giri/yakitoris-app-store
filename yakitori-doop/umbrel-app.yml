@@ -34,12 +34,16 @@ description: >-
   Doop runs a database and web server with persistent app storage. This build
   currently targets x86_64 (amd64) Umbrel systems. It includes user-supplied
   integrations and agent tools; install it only on an Umbrel you trust and keep
-  it updated.
+  it updated. If you move the app's storage to an external drive, its data,
+  including the database and secrets, is no longer included in Umbrel backups.
 releaseNotes: >-
   Moves the database and the generated secrets into the app's data folder, so
-  they are included in backups and move with the app's storage. The move
+  they follow the app's storage when you move it to another drive. The move
   happens automatically on the first start after this update; existing
   accounts and canvases are kept. The Doop version is unchanged (0.16.0).
+  If you have moved this app's storage to an external drive, its database
+  and secrets now live there too, and Umbrel backups do not include external
+  drives.
 developer: Kai Goedecke
 website: https://doop.design
 repo: https://github.com/kgoedecke/doop
