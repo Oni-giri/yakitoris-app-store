@@ -248,7 +248,6 @@
             }
           ],
           "holdPaths": [
-            "docker-compose.yml",
             ".env.example"
           ],
           "watchPaths": [
@@ -709,7 +708,8 @@
       ],
       "assetsRepo": "samanhappy/mcphub",
       "holdPaths": [
-        ".env.example"
+        ".env.example",
+        "docker-compose.db.yml"
       ],
       "watchPaths": [
         "docker-compose",
@@ -736,7 +736,8 @@
       ],
       "assetsRepo": "mcpjungle/MCPJungle",
       "holdPaths": [
-        "docker-compose.prod.yaml"
+        "docker-compose.prod.yaml",
+        "docker-compose.yaml"
       ],
       "watchPaths": [
         "docker-compose",

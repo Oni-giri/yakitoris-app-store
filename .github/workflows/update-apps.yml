@@ -31,7 +31,7 @@ on:
         required: false
         default: false
       min_age_days:
-        description: "Override release cooldown delay in days (leave empty for config default: 3; use 0 for urgent fixes)"
+        description: "Override release cooldown delay in days (leave empty for config default: 3). A lower value needs an app ID: use 0 for one urgent fix"
         required: false
         default: ""
 

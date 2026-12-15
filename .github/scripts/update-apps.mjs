@@ -24,8 +24,9 @@
 //     request, merged by this script only when nothing above holds it.
 //   - Enforces a release cooldown (`minAgeDays`, default 3 days) so broken or
 //     pulled releases have time to disappear before they ship.
-//   - Verifies every image via OCI Registry v2 (index digest; always requires
-//     linux/amd64, and linux/arm64 when requireArm64 is true).
+//   - Verifies every image via OCI Registry v2 (always requires linux/amd64;
+//     linux/arm64 only when requireArm64 is true).
+//   - Never force-pushes over commits a person added to an update branch.
 //   - Handles `<upstream>-umbrel.N` suffixes without downgrading, and bumps
 //     `-umbrel.N` when only a component image changes.
 //   - Asserts manifest top-level keys and compose service names stay identical
@@ -400,7 +401,12 @@ async function runGuards(app, latest) {
 	let titleSuffix = ''
 	let failed = false
 	for (const g of app.guards ?? []) {
-		if (g.type !== 'regexFileMatch') continue
+		if (g.type !== 'regexFileMatch') {
+			failed = true
+			titleSuffix += ' (guard could not run)'
+			notes.push(`⚠️ Unknown guard type \`${g.type}\`; this updater cannot run it.`)
+			continue
+		}
 		const url = g.url.replaceAll('{ref}', latest.ref).replaceAll('{version}', latest.version)
 		const res = await fetch(url, {headers: {'User-Agent': 'yakitoris-app-store-updater'}, signal: AbortSignal.timeout(TIMEOUT_MS)})
 		if (!res.ok) {
@@ -479,16 +485,23 @@ async function heldFilesChanged(track, oldRef, newRef, oldVersion, newVersion) {
 	if (!oldRef) return {changed: [], unknown: 'could not infer the shipped upstream tag'}
 	if (!(await tagExists(track.source, oldRef))) return {changed: [], unknown: `shipped upstream tag \`${oldRef}\` not found`}
 	const changed = []
+	const missing = []
 	try {
 		for (const file of holdPaths) {
 			const [before, after] = await Promise.all([
 				fetchTextOrNull(rawUrl(track.source, oldRef, file)),
 				fetchTextOrNull(rawUrl(track.source, newRef, file)),
 			])
-			if (normalizeDeploymentFile(before, oldVersion) !== normalizeDeploymentFile(after, newVersion)) changed.push(file)
+			// Missing at both tags means the config points at the wrong file, so
+			// nothing is being watched: treat it as "cannot compare", not "unchanged".
+			if (before === null && after === null) missing.push(file)
+			else if (normalizeDeploymentFile(before, oldVersion) !== normalizeDeploymentFile(after, newVersion)) changed.push(file)
 		}
 	} catch (err) {
 		return {changed, unknown: `could not compare upstream files (${err.message})`}
+	}
+	if (missing.length) {
+		return {changed, unknown: `\`holdPaths\` not found upstream at either tag: ${missing.map((f) => `\`${f}\``).join(', ')}`}
 	}
 	return {changed, unknown: null}
 }
@@ -664,9 +677,22 @@ function remoteBranchVersion(branch, appId) {
 // A pull request for exactly this update that a human closed without merging
 // is a rejection: never reopen or auto-merge it.
 function rejectedPr(branch, title) {
-	const res = gh(['pr', 'list', '--head', branch, '--state', 'closed', '--json', 'number,title,mergedAt', '--limit', '20'])
-	if (res.status !== 0) return null
+	const res = gh(['pr', 'list', '--head', branch, '--state', 'closed', '--json', 'number,title,mergedAt', '--limit', '100'])
+	// Unknown is not "not rejected": stop rather than reopen a rejected update.
+	if (res.status !== 0) throw new Error(`could not list closed PRs for ${branch}: ${res.stderr.trim()}`)
 	return JSON.parse(res.stdout || '[]').find((p) => !p.mergedAt && p.title === title) ?? null
+}
+
+// The updater writes exactly one commit on top of the base branch. Anything
+// else on `update/<app-id>` was pushed by a person; never force-push over it.
+function manualCommitsOn(branch, appId, baseRef) {
+	try {
+		execFileSync('git', ['fetch', '--quiet', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`], {cwd: ROOT, stdio: 'ignore'})
+	} catch {
+		return false // no such branch
+	}
+	const subjects = git(['log', '--format=%s', `${baseRef}..refs/remotes/origin/${branch}`]).split('\n').filter(Boolean)
+	return subjects.length > 1 || subjects.some((s) => !s.startsWith(`${appId}: update to `))
 }
 
 function openPrNumber(branch) {
@@ -674,9 +700,8 @@ function openPrNumber(branch) {
 	return res.status === 0 ? res.stdout.trim() : ''
 }
 
-function pushAndOpenPr({appId, title, body, startRef}) {
+function pushAndOpenPr({appId, title, body, startRef, baseBranch}) {
 	const branch = `update/${appId}`
-	const baseBranch = process.env.GITHUB_REF_NAME || 'master'
 	git(['config', 'user.name', 'yakitori'])
 	git(['config', 'user.email', '89288375+Oni-giri@users.noreply.github.com'])
 	try {
@@ -717,7 +742,7 @@ async function mergePr({appId, prNum, headSha, branch}) {
 	let merge
 	for (let attempt = 1; attempt <= 4; attempt++) {
 		merge = gh(['api', '-X', 'PUT', `repos/${REPO_SLUG}/pulls/${prNum}/merge`, '-f', 'merge_method=rebase', '-f', `sha=${headSha}`])
-		if (merge.status === 0) break
+		if (merge.status === 0 || attempt === 4) break
 		await new Promise((r) => setTimeout(r, attempt * 5000))
 	}
 	if (merge.status !== 0) {
@@ -742,8 +767,23 @@ async function main() {
 	const storeAutoMerge = config.autoMerge !== false && !opts.noMerge
 	const apps = opts.app ? config.apps.filter((a) => a.id === opts.app) : config.apps
 	if (!apps.length) throw new Error(`No matching app in ${CONFIG_PATH} for --app=${opts.app}`)
+	// Skipping the cooldown is for one urgent fix, never for the whole store.
+	if (opts.minAgeDays !== null && opts.minAgeDays < defaultMinAgeDays && !opts.app) {
+		throw new Error(`--min-age-days below the store default (${defaultMinAgeDays}) needs --app`)
+	}
 
+	// Build every update on the current tip of the base branch, and compare
+	// version bumps against it, not against a stale local ref.
+	const baseMatch = opts.base.match(/^origin\/(.+)$/)
+	if (baseMatch) git(['fetch', '--quiet', 'origin', `+refs/heads/${baseMatch[1]}:refs/remotes/origin/${baseMatch[1]}`])
+	if (!opts.dryRun && git(['rev-parse', 'HEAD']) !== git(['rev-parse', opts.base])) {
+		// In CI the base may have moved since the run was triggered; locally,
+		// never switch the user's checkout.
+		if (!process.env.GITHUB_ACTIONS) throw new Error(`HEAD is not ${opts.base}; check out ${opts.base} before running without --dry-run`)
+		git(['checkout', '--quiet', '--detach', opts.base])
+	}
 	const startRef = git(['rev-parse', 'HEAD'])
+	const baseBranch = baseMatch?.[1] ?? 'master'
 	const summary = []
 	let hadFailure = false
 	const row = (id, cur, next, status) => summary.push(`| \`${id}\` | \`${cur}\` | \`${next}\` | ${status} |`)
@@ -893,12 +933,16 @@ async function main() {
 					row(app.id, currentVersion, newVersion, `Rejected in #${rejected.number}`)
 					continue
 				}
-				if (holds.length && remoteBranchVersion(`update/${app.id}`, app.id) === newVersion && openPrNumber(`update/${app.id}`)) {
-					console.log(`[OPEN] ${app.id}: update/${app.id} already targets ${newVersion} (held)`)
-					row(app.id, currentVersion, newVersion, `Held, PR open: ${holds.join('; ')}`)
+				if (manualCommitsOn(`update/${app.id}`, app.id, opts.base)) {
+					console.log(`::warning title=${app.id}::update/${app.id} has commits the updater did not write; leaving it alone`)
+					row(app.id, currentVersion, newVersion, `Skipped: update/${app.id} has manual commits`)
 					continue
 				}
 			}
+			// A held PR that already carries this exact update only gets its
+			// title and description refreshed; re-pushing would just churn it.
+			const openPr = opts.dryRun ? '' : openPrNumber(`update/${app.id}`)
+			const alreadyOpen = Boolean(holds.length && openPr && remoteBranchVersion(`update/${app.id}`, app.id) === newVersion)
 
 			// 6. Validate with the store checker.
 			fs.writeFileSync(composePath, newCompose)
@@ -949,7 +993,16 @@ async function main() {
 			if (app.reviewNotes) sections.push(`**Review checklist:** ${app.reviewNotes}`)
 			sections.push(`Validated with \`check.sh ${app.id} --check-images --check-urls --base origin/master\`:\n\`\`\`text\n${checkRes.output.trim()}\n\`\`\``)
 
-			const pr = pushAndOpenPr({appId: app.id, title: fullTitle, body: sections.join('\n\n'), startRef})
+			if (alreadyOpen) {
+				const edit = gh(['pr', 'edit', openPr, '--title', fullTitle, '--body', sections.join('\n\n')])
+				if (edit.status !== 0) console.log(`::warning::Failed to update PR #${openPr}: ${edit.stderr}`)
+				fs.writeFileSync(composePath, oldCompose)
+				fs.writeFileSync(manifestPath, oldManifest)
+				console.log(`[OPEN] ${app.id}: update/${app.id} already targets ${newVersion}; refreshed PR #${openPr} (held)`)
+				row(app.id, currentVersion, newVersion, `Held, PR #${openPr} open: ${holds.join('; ')}`)
+				continue
+			}
+			const pr = pushAndOpenPr({appId: app.id, title: fullTitle, body: sections.join('\n\n'), startRef, baseBranch})
 			if (!holds.length && pr.prNum && (await mergePr({appId: app.id, ...pr}))) {
 				console.log(`[DONE] ${app.id}: ${changeText} -> ${newVersion} merged`)
 				row(app.id, currentVersion, newVersion, `Merged #${pr.prNum}`)
