@@ -18,10 +18,10 @@ DATA_DIR="${APP_DATA_ROOT:-${APP_DIR}/data}"
 log() { echo "yakitori-doop pre-start: $*" >&2; }
 
 # migrate_dir <old> <new> <probe file>
-# Copies <old> into <new> when <old> holds data (<probe> exists) and <new> does
-# not, then removes <old>. Copying instead of renaming works across
-# filesystems; the copy is staged in <new>.migrating so an interrupted run is
-# redone from scratch on the next start.
+# Moves <old> to <new> when <old> holds data (<probe> exists) and <new> does
+# not. On the same filesystem this is one atomic rename. Otherwise <old> is
+# copied to <new>.migrating, flushed to disk, renamed into place, and only then
+# deleted; a failed copy is removed so it cannot fill the disk.
 migrate_dir() {
   local old="$1" new="$2" probe="$3"
   [[ -e "${old}/${probe}" ]] || return 0
@@ -33,14 +33,26 @@ migrate_dir() {
     log "${new} is not empty but has no ${probe}; not migrating ${old}"
     return 1
   fi
-  rm -rf "${new}.migrating"
-  cp -a "${old}" "${new}.migrating"
-  if [[ -d "${new}" ]]; then
+  mkdir -p "${new}"
+  if [[ "$(stat -c %d "${old}")" == "$(stat -c %d "${new}")" ]]; then
     rmdir "${new}"
+    mv -T "${old}" "${new}"
+    sync
+    log "moved ${old} to ${new}"
+    return 0
   fi
-  mv "${new}.migrating" "${new}"
+  rm -rf "${new}.migrating"
+  if ! cp -a "${old}" "${new}.migrating"; then
+    rm -rf "${new}.migrating"
+    log "copying ${old} to ${new} failed; leaving ${old} in place"
+    return 1
+  fi
+  sync
+  rmdir "${new}"
+  mv -T "${new}.migrating" "${new}"
+  sync
   rm -rf "${old}"
-  log "moved ${old} to ${new}"
+  log "copied ${old} to ${new}"
 }
 
 mkdir -p "${DATA_DIR}"

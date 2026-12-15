@@ -42,7 +42,7 @@ services:
       POSTGRES_PASSWORD_FILE: /run/secrets/db-password
       POSTGRES_DB: doop
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U doop -d doop"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U doop -d doop"]
       interval: 5s
       timeout: 3s
       retries: 20
