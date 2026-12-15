@@ -1,0 +1,142 @@
+manifestVersion: 2.0
+id: yakitori-ankibase
+storage:
+  dataRoot: data
+category: files
+name: AnkiBase
+version: "1.4.1"
+tagline: Self-hosted Anki web app with Quizlet modes and AI stories
+icon: https://raw.githubusercontent.com/Oni-giri/yakitoris-app-store/master/yakitori-ankibase/icon.svg
+description: >-
+  AnkiBase is a self-hosted web app for language learners and spaced-repetition
+  study. It runs your real Anki collection in the browser using Anki's own
+  reviewer and FSRS/SM-2 scheduler via anki-cli, plays imported Quizlet sets in
+  every Quizlet study mode (Flashcards, Learn, Write, Test, Match, Blast, and
+  Blocks), includes Wiktionary/Jisho dictionary search across your cards, and
+  can optionally generate CEFR-level AI reading stories from words you are
+  still learning.
+
+
+  This package runs AnkiBase's all-in-one container (React web UI, FastAPI
+  backend, SQLite database, and the anki-cli Anki engine) behind a lightweight
+  nginx guard router, with durable storage under `data/ankibase` and per-device
+  encryption and signing secrets derived by Umbrel.
+
+
+  🛠️ SET-UP INSTRUCTIONS
+
+
+  Open AnkiBase over HTTPS (`https://<device>.local:8796`) and complete the
+  first-run wizard to create your admin account and initial Anki profile.
+
+
+  **Connecting to Anki Sync Hub (`yakitori-anki-sync-hub`):**
+
+
+  - During the wizard's **Sync** step (or later in **Settings → Sync**), choose
+  **Own sync server**.
+
+
+  - Enter `http://yakitori-anki-sync-hub_web_1:8080/` as the sync server
+  address (stays inside Umbrel's internal network), and sign in with a sync
+  account username and password created in Anki Sync Hub.
+
+
+  - Leave AnkiBase's built-in **Sync server on this AnkiBase** turned off when
+  using Anki Sync Hub so you keep one source of truth.
+
+
+  - You can also sync with AnkiWeb or use AnkiBase standalone with `.apkg`
+  imports.
+
+
+  🤖 AI ASSISTANTS
+
+
+  AI story generation and passage explanations are optional—everything else
+  works without an AI key. You can add encrypted per-profile keys in AnkiBase's
+  UI (**Settings → AI**) for Anthropic Claude, OpenAI, Google Gemini, or any
+  OpenAI-compatible server (such as Ollama at
+  `http://host.docker.internal:11434/v1`, OpenRouter, Groq, Mistral, or another
+  Umbrel app container), or supply server-wide defaults via this app's
+  Environment settings.
+
+
+  ⚠️ GOOD TO KNOW
+
+
+  Requires umbrelOS 2.0 or newer on an **x86_64 (`amd64`)** Umbrel device;
+  upstream `Macro002/AnkiBase` currently publishes `linux/amd64` container
+  images only (not ARM64/Raspberry Pi).
+
+
+  All web pages, setup, login, and sync routes stay behind Umbrel's login
+  gateway. Only `/api/media-file` and `/api/media-file/*` bypass Umbrel login
+  so AnkiBase's sandboxed card iframes can load deck images, audio, and styles;
+  the nginx router restricts that prefix to flat `GET`/`HEAD` requests and
+  AnkiBase authenticates every media request with a short-lived HMAC-signed
+  token and live profile-access check. Because all other API routes require
+  Umbrel login, AnkiBase's standalone mobile/desktop apps cannot connect
+  directly through the gateway—pair AnkiBase with **Anki Sync Hub** and use
+  AnkiDroid, AnkiMobile, or Anki Desktop on your devices instead.
+
+
+  Unlike native Anki clients, the AnkiBase web app does not auto-sync in the
+  background—click **Sync** in the header after studying or after modifying
+  decks through Anki Sync Hub's REST/MCP API.
+
+
+  Back up this app's data folder (`data/ankibase`), which holds the SQLite
+  database, Anki collections, media, and hourly Anki backups (note that moving
+  app data to external or network storage excludes it from Umbrel backups).
+  Anki is a registered trademark of Ankitects Pty Ltd; this project is not
+  affiliated with or endorsed by Ankitects.
+releaseNotes: >-
+  Initial Umbrel package of AnkiBase 1.4.1 (amd64 only), with persistent
+  storage under data/ankibase, HTTPS sessions, per-device derived signing and
+  Fernet encryption keys, and ready to connect to yakitori-anki-sync-hub.
+developer: Macro002
+website: https://macro002.github.io/AnkiBase/
+dependencies: []
+repo: https://github.com/Macro002/AnkiBase
+support: https://github.com/Macro002/AnkiBase/issues
+port: 8796
+requiresHttps: true
+gallery:
+  - https://raw.githubusercontent.com/Macro002/AnkiBase/v1.4.1/docs/public/media/shot-study.webp
+  - https://raw.githubusercontent.com/Macro002/AnkiBase/v1.4.1/docs/public/media/shot-decks.webp
+  - https://raw.githubusercontent.com/Macro002/AnkiBase/v1.4.1/docs/public/media/shot-reading.webp
+  - https://raw.githubusercontent.com/Macro002/AnkiBase/v1.4.1/docs/public/media/shot-stats.webp
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+backupIgnore:
+  - data/ankibase/anki/.imports/*
+  - data/ankibase/anki/.pages/*
+environment:
+  - name: CUSTOM_AI_BASE_URL
+    services:
+      - web
+    note: >-
+      Optional OpenAI-compatible AI server URL (for example Ollama at
+      http://host.docker.internal:11434/v1 or another Umbrel app container).
+  - name: CUSTOM_AI_API_KEY
+    services:
+      - web
+    note: >-
+      Optional API key paired with CUSTOM_AI_BASE_URL (leave unset for keyless
+      local servers such as Ollama).
+  - name: OPENAI_API_KEY
+    services:
+      - web
+    note: Optional server-wide OpenAI API key for AI story generation and lookups.
+  - name: ANTHROPIC_API_KEY
+    services:
+      - web
+    note: Optional server-wide Anthropic Claude API key for AI stories and lookups.
+  - name: GEMINI_API_KEY
+    services:
+      - web
+    note: Optional server-wide Google Gemini API key for AI stories and lookups.
+submitter: Yakitori
+submission: https://github.com/Oni-giri/yakitoris-app-store
