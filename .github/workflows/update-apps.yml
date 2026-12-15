@@ -8,8 +8,10 @@ name: Check App Updates
 #
 # Plain version bumps are merged straight away (and so reach devices within
 # minutes). A PR stays open for review only when a guard fails, the major
-# version changes, an upstream file in `holdPaths` changed, or auto-merge is
-# off (`autoMerge` in the config, or the `no_merge` input below).
+# version changes, an upstream file in `holdPaths` changed (including new
+# commented-out settings), the release notes announce a breaking change or an
+# upgrade step, or auto-merge is off (`autoMerge` in the config, or the
+# `no_merge` input below).
 
 on:
   schedule:

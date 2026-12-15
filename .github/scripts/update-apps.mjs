@@ -16,7 +16,10 @@
 //   - a configured guard fails (e.g. upstream switched PostgreSQL major),
 //   - the major version changes (1.x -> 2.x),
 //   - an upstream file listed in `holdPaths` (compose example, env template)
-//     differs between the shipped and the new release, or cannot be compared,
+//     differs between the shipped and the new release, or cannot be compared;
+//     a new setting name counts even when upstream only added it commented out,
+//   - the release notes of any release being skipped over mention a breaking
+//     change, a migration or upgrade step,
 //   - auto-merge is disabled for the app or the whole store.
 //
 // Safety guarantees:
@@ -174,7 +177,7 @@ async function resolveGithubReleaseCandidates(source) {
 		if (r.draft) continue
 		if (r.prerelease && !source.includePrereleases) continue
 		const m = re.exec(r.tag_name)
-		if (m) candidates.push({ref: r.tag_name, version: m[1], publishedAt: r.published_at || r.created_at || null})
+		if (m) candidates.push({ref: r.tag_name, version: m[1], publishedAt: r.published_at || r.created_at || null, notes: r.body ?? ''})
 	}
 	return candidates
 }
@@ -197,7 +200,7 @@ async function resolveGitlabReleaseCandidates(source) {
 	const candidates = []
 	for (const r of releases) {
 		const m = re.exec(r.tag_name)
-		if (m) candidates.push({ref: r.tag_name, version: m[1], publishedAt: r.released_at || r.created_at || null})
+		if (m) candidates.push({ref: r.tag_name, version: m[1], publishedAt: r.released_at || r.created_at || null, notes: r.description ?? ''})
 	}
 	return candidates
 }
@@ -476,14 +479,112 @@ function normalizeDeploymentFile(text, version) {
 		.join('\n')
 }
 
+// --- Deterministic review checks ----------------------------------------------
+// Plain-code answers to "what would a reviewer look for in this upstream
+// change?". They only ever add holds or explain them.
+
+// Setting names an env template or compose file mentions, including
+// commented-out ones (`# AUTH_ENABLED=false`): a new commented option is often
+// how upstream documents a new security or data setting.
+function settingNames(text) {
+	const names = new Set()
+	for (const line of text.split('\n')) {
+		const m = line.match(/^\s*(?:#+\s*)?(?:export\s+)?(?:-\s*)?["']?([A-Z][A-Z0-9_]{2,})["']?\s*[=:]/)
+		if (m) names.add(m[1])
+		for (const ref of line.matchAll(/\$\{([A-Z][A-Z0-9_]{2,})/g)) names.add(ref[1])
+	}
+	return names
+}
+
+// Service names under a compose file's `services:` key, whatever the indent.
+function serviceNames(text) {
+	const lines = text.split('\n')
+	const start = lines.findIndex((l) => /^services:\s*(#.*)?$/.test(l))
+	if (start === -1) return null
+	const names = new Set()
+	let indent = null
+	for (const line of lines.slice(start + 1)) {
+		if (!line.trim() || line.trim().startsWith('#')) continue
+		const lead = line.match(/^ */)[0].length
+		if (lead === 0) break
+		indent ??= lead
+		const m = lead === indent && line.match(/^\s*["']?([A-Za-z0-9._-]+)["']?:\s*(#.*)?$/)
+		if (m) names.add(m[1])
+	}
+	return names
+}
+
+// image repo -> tag for every `image:` line.
+function imageTags(text) {
+	const out = new Map()
+	for (const m of text.matchAll(/^\s*image:\s*["']?([^\s"'@]+?):([^\s"'@]+)/gm)) out.set(m[1], m[2])
+	return out
+}
+
+const leadingMajor = (tag) => tag.match(/^v?(\d+)/)?.[1] ?? null
+
+// What changed in one upstream deployment file, in reviewer terms.
+// `holds` are reasons to stop on their own; `details` explain a diff.
+function analyzeDeploymentChange(before, after) {
+	const holds = []
+	const details = []
+	const oldNames = settingNames(before)
+	const newNames = settingNames(after)
+	const added = [...newNames].filter((n) => !oldNames.has(n)).sort()
+	const removed = [...oldNames].filter((n) => !newNames.has(n)).sort()
+	if (added.length) holds.push(`new settings ${added.map((n) => `\`${n}\``).join(', ')}`)
+	if (removed.length) details.push(`removed settings ${removed.map((n) => `\`${n}\``).join(', ')}`)
+	const oldSvc = serviceNames(before)
+	const newSvc = serviceNames(after)
+	if (oldSvc && newSvc) {
+		const addedSvc = [...newSvc].filter((n) => !oldSvc.has(n))
+		const removedSvc = [...oldSvc].filter((n) => !newSvc.has(n))
+		if (addedSvc.length) details.push(`new services ${addedSvc.map((n) => `\`${n}\``).join(', ')}`)
+		if (removedSvc.length) details.push(`removed services ${removedSvc.map((n) => `\`${n}\``).join(', ')}`)
+	}
+	const oldImages = imageTags(before)
+	for (const [repo, tag] of imageTags(after)) {
+		const was = oldImages.get(repo)
+		if (!was) continue
+		const a = leadingMajor(was)
+		const b = leadingMajor(tag)
+		if (a && b && a !== b) details.push(`\`${repo}\` major ${a} → ${b}`)
+	}
+	return {holds, details}
+}
+
+// Lines of the release notes, for every release being skipped over, that
+// announce something a plain bump must not ship unseen.
+const RELEASE_NOTE_FLAGS = [
+	/\bBREAKING\b/,
+	/(?<!non[- ])(?<!no )\bbreaking changes?\b/i,
+	/\bmigration (guide|required|needed|steps?|instructions)\b/i,
+	/\bmanual(ly)? (migration|intervention|steps?|action|upgrade)\b/i,
+	/\b(before|when) upgrading\b/i,
+	/\bupgrade (guide|instructions|notes)\b/i,
+	/\baction required\b/i,
+]
+
+function releaseNoteFlags(releases) {
+	const flags = []
+	for (const r of releases) {
+		for (const raw of (r.notes ?? '').split('\n')) {
+			const line = raw.trim()
+			if (line && RELEASE_NOTE_FLAGS.some((re) => re.test(line))) flags.push({ref: r.ref, line: line.slice(0, 200)})
+		}
+	}
+	return flags
+}
+
 // Compares each `holdPaths` file between the shipped tag and the new tag.
-// Returns {changed: [...], unknown: reason|null}.
+// Returns {changed: [...], details: {file: [..]}, unknown: reason|null}.
 async function heldFilesChanged(track, oldRef, newRef, oldVersion, newVersion) {
 	const holdPaths = track.holdPaths ?? []
-	if (!holdPaths.length) return {changed: [], unknown: null}
-	if (!gitHost(track.source)) return {changed: [], unknown: null}
-	if (!oldRef) return {changed: [], unknown: 'could not infer the shipped upstream tag'}
-	if (!(await tagExists(track.source, oldRef))) return {changed: [], unknown: `shipped upstream tag \`${oldRef}\` not found`}
+	const details = {}
+	if (!holdPaths.length) return {changed: [], details, unknown: null}
+	if (!gitHost(track.source)) return {changed: [], details, unknown: null}
+	if (!oldRef) return {changed: [], details, unknown: 'could not infer the shipped upstream tag'}
+	if (!(await tagExists(track.source, oldRef))) return {changed: [], details, unknown: `shipped upstream tag \`${oldRef}\` not found`}
 	const changed = []
 	const missing = []
 	try {
@@ -494,16 +595,26 @@ async function heldFilesChanged(track, oldRef, newRef, oldVersion, newVersion) {
 			])
 			// Missing at both tags means the config points at the wrong file, so
 			// nothing is being watched: treat it as "cannot compare", not "unchanged".
-			if (before === null && after === null) missing.push(file)
-			else if (normalizeDeploymentFile(before, oldVersion) !== normalizeDeploymentFile(after, newVersion)) changed.push(file)
+			if (before === null && after === null) {
+				missing.push(file)
+				continue
+			}
+			const analysis = before !== null && after !== null ? analyzeDeploymentChange(before, after) : {holds: [], details: []}
+			const differs = normalizeDeploymentFile(before, oldVersion) !== normalizeDeploymentFile(after, newVersion)
+			// New commented-out settings do not survive normalization; still hold.
+			if (differs || analysis.holds.length) changed.push(file)
+			const notes = [...analysis.holds, ...analysis.details]
+			if (before === null) notes.push('file is new upstream')
+			if (after === null) notes.push('file was removed upstream')
+			if (notes.length) details[file] = notes
 		}
 	} catch (err) {
-		return {changed, unknown: `could not compare upstream files (${err.message})`}
+		return {changed, details, unknown: `could not compare upstream files (${err.message})`}
 	}
 	if (missing.length) {
-		return {changed, unknown: `\`holdPaths\` not found upstream at either tag: ${missing.map((f) => `\`${f}\``).join(', ')}`}
+		return {changed, details, unknown: `\`holdPaths\` not found upstream at either tag: ${missing.map((f) => `\`${f}\``).join(', ')}`}
 	}
-	return {changed, unknown: null}
+	return {changed, details, unknown: null}
 }
 
 // Informational: which `watchPaths` changed upstream (GitHub compare API,
@@ -646,7 +757,9 @@ async function evaluateTrack(track, currentVersion, compareCurrent, minAgeDays, 
 		heldFilesChanged(track, oldRef, latest.ref, shipped, latest.version),
 		watchedFilesChanged(track, oldRef, latest.ref),
 	])
-	return {state: 'ready', latest, resolvedImages, coolingDown, held, watched, releaseUrl: releaseUrlFor(track, latest)}
+	const skipped = candidates.filter((c) => compareVersions(c.version, compareCurrent) > 0 && compareVersions(c.version, latest.version) <= 0)
+	const noteFlags = releaseNoteFlags(skipped)
+	return {state: 'ready', latest, resolvedImages, coolingDown, held, watched, noteFlags, releaseUrl: releaseUrlFor(track, latest)}
 }
 
 // --- Git / GitHub ------------------------------------------------------------
@@ -871,7 +984,16 @@ async function main() {
 				if (majorOf(c.from) !== majorOf(to)) holds.push(`${label} changes major version (${c.from} → ${to})`)
 				if (c.result.held.unknown) holds.push(`${label}: ${c.result.held.unknown}`)
 				if (c.result.held.changed.length) {
-					holds.push(`${label} changed upstream deployment files: ${c.result.held.changed.map((f) => `\`${f}\``).join(', ')}`)
+					const files = c.result.held.changed.map((f) => {
+						const d = c.result.held.details[f]
+						return d?.length ? `\`${f}\` (${d.join('; ')})` : `\`${f}\``
+					})
+					holds.push(`${label} changed upstream deployment files: ${files.join(', ')}`)
+				}
+				if (c.result.noteFlags.length) {
+					const shown = c.result.noteFlags.slice(0, 5).map((f) => `\`${f.ref}\`: “${f.line.replaceAll('`', "'")}”`)
+					const more = c.result.noteFlags.length > 5 ? ` (+${c.result.noteFlags.length - 5} more)` : ''
+					holds.push(`${label} release notes flag an upgrade step:\n  - ${shown.join('\n  - ')}${more}`)
 				}
 			}
 			if (!storeAutoMerge) holds.push('auto-merge is disabled for this run')
