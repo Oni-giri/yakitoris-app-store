@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: ai
 name: Langfuse
-version: "4.94.0-umbrel.2"
+version: "4.94.0-umbrel.3"
 tagline: Open-source AI engineering platform for tracing, evals, prompts, and MCP
 icon: https://raw.githubusercontent.com/langfuse/langfuse/v4.94.0/web/public/icon.svg
 description: >-
@@ -75,10 +75,12 @@ description: >-
   connecting over plain HTTP still receive `https://` presigned URLs for
   multimodal media uploads unless the client trusts Umbrel's local CA.
 releaseNotes: >-
-  Adds the Langfuse AI Gateway, served on the same address as Langfuse at
-  /anthropic and /openai. Configure providers, models, and gateway keys under
-  AI Gateway in Langfuse. Also hardens the router against encoded-path tricks
-  on login-free routes.
+  Fixes trace storage: Langfuse could not upload events to its internal MinIO
+  storage ("invalid hostname"), so no trace from SDKs, OpenTelemetry or the AI
+  Gateway was ever recorded. Web and worker now reach MinIO through a hostname
+  it accepts. Traces sent before this update were not stored and cannot be
+  recovered. If you added S3 endpoint overrides in App Settings as a
+  workaround, you can remove them.
 developer: Langfuse
 website: https://langfuse.com
 dependencies: []
