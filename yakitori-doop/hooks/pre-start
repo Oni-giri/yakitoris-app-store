@@ -2,10 +2,15 @@
 # Runs as root on the host before every start. umbrelOS ignores its exit code
 # and may run it several times, so every step is idempotent.
 #
-# 1. Moves state that 0.16.0-umbrel.1 and earlier kept outside the data root
-#    (${APP_DATA_DIR}/postgres and ${APP_DATA_DIR}/secrets) into it, so it is
-#    backed up and follows the data root when the user moves storage.
-# 2. Creates the three random secrets on first start.
+# Migrates installs from 0.16.0-umbrel.1 and earlier, where Doop's own files
+# (assets/, store.json, ...) sat directly in the data root and Postgres and
+# the secrets sat outside it, to this layout:
+#
+#   data/app       Doop's own files, the only folder the web container sees
+#   data/postgres  database
+#   data/secrets   generated secrets
+#
+# then creates the three random secrets on first start.
 #
 # Secrets stay random files rather than derive_entropy values because existing
 # installs already have a database password and an encryption key that their
@@ -55,7 +60,31 @@ migrate_dir() {
   log "copied ${old} to ${new}"
 }
 
+# Moves every entry of the data root except the three folders above (and a
+# staged copy) into data/app. Same filesystem, so each move is one rename; an
+# entry already present in data/app is never overwritten.
+move_app_files() {
+  local entry name
+  mkdir -p "${DATA_DIR}/app"
+  shopt -s dotglob nullglob
+  for entry in "${DATA_DIR}"/*; do
+    name="$(basename "${entry}")"
+    case "${name}" in
+    app | postgres | secrets | *.migrating | .gitkeep) continue ;;
+    esac
+    if [[ -e "${DATA_DIR}/app/${name}" ]]; then
+      log "${DATA_DIR}/app/${name} already exists; leaving ${entry} in place"
+      continue
+    fi
+    mv -T "${entry}" "${DATA_DIR}/app/${name}"
+    log "moved ${entry} to ${DATA_DIR}/app/${name}"
+  done
+  shopt -u dotglob nullglob
+  sync
+}
+
 mkdir -p "${DATA_DIR}"
+move_app_files
 migrate_dir "${APP_DIR}/postgres" "${DATA_DIR}/postgres" PG_VERSION
 migrate_dir "${APP_DIR}/secrets" "${DATA_DIR}/secrets" db-password
 
