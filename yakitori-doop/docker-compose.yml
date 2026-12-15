@@ -14,7 +14,7 @@ services:
       db:
         condition: service_healthy
     volumes:
-      - ${APP_DATA_DIR}/data:/app/data
+      - ${APP_DATA_DIR}/data/app:/app/data
       - ${APP_DATA_DIR}/data/secrets:/run/secrets:ro
     entrypoint: ["/bin/sh", "-ec"]
     command:
