@@ -1,0 +1,716 @@
+# OpenPencil Cloud 0.18.0 (cloud server + editor, PostgreSQL 17, Garage 2.3
+# single-node S3, Mailpit fallback inbox, and an inline nginx router), adapted
+# for umbrelOS 2.0+:
+#   1. Served over Umbrel's HTTPS proxy (requiresHttps: true) at one canonical
+#      origin derived in exports.sh and overridable via PUBLIC_URL in App
+#      Settings. Better Auth sets Secure cookies and Passkey rpID from
+#      PUBLIC_URL, and both https:// and http:// forms of the canonical origin
+#      (plus optional TRUSTED_ORIGINS) are trusted.
+#   2. Upstream's S3Client uses a single [object_storage] endpoint for both
+#      server-side S3 calls and browser presigned upload/download URLs. Here
+#      OpenPencil Cloud talks directly to Garage over Docker DNS
+#      (http://yakitori-openpencil_garage_1:3900, bucket openpencil-objects),
+#      and the inline nginx router rewrites those presigned URLs in /api/ JSON
+#      responses to the request's current origin under /openpencil-objects/,
+#      then proxies /openpencil-objects/* back to Garage while restoring
+#      Host: yakitori-openpencil_garage_1:3900 and the raw URI so AWS SigV4
+#      verifies without a second host port or mixed-content errors.
+#   3. Upstream's Garage E2E profile (dxflrs/garage:v2.3.0 --single-node
+#      --default-bucket) replaces SeaweedFS + aws-cli so no bucket-init image
+#      is needed and only the SigV4-authenticated S3 API (:3900) listens on
+#      umbrel_main_network (Garage RPC and admin APIs bind to 127.0.0.1 only).
+#      garage.toml is rendered from top-level garage.toml.template so updates
+#      always apply.
+#   4. Upstream requires email.transport = "smtp" and email verification for
+#      email/password sign-up. Mailpit is bundled as a zero-config fallback
+#      when SMTP_HOST is unset, with both SMTP ingestion and the /_mail/ UI
+#      protected by derived credentials on umbrel_main_network; nginx injects
+#      the Basic Auth header on /_mail/ (which stays strictly behind Umbrel
+#      login). Setting SMTP_HOST in App Settings switches Cloud to external
+#      SMTP and disables /_mail and /_mail/ in nginx (returning 404).
+#      openpencil-cloud.toml is generated in /tmp at startup from env so
+#      updates and settings changes always apply.
+#   5. Whitelist audit against v0.18.0 (packages/cloud/src/server/mcp/routes.ts,
+#      packages/cloud/src/server/oauth/{routes,provider}.ts,
+#      packages/cloud/src/server/app/index.ts):
+#      - Zero wildcard (*) patterns are whitelisted. Every whitelisted path is
+#        an exact route:
+#        - /mcp: Streamable HTTP MCP server; enforces Authorization: Bearer
+#          (OAuth opa_* token or personal access token verified via
+#          /api/session) on every request and returns 401 otherwise;
+#          agent_pairing is disabled. nginx allows only exact /mcp (404s
+#          /mcp/*) and strips Cookie headers.
+#        - /.well-known/oauth-protected-resource,
+#          /.well-known/oauth-protected-resource/mcp,
+#          /.well-known/oauth-protected-resource/api,
+#          /.well-known/oauth-authorization-server,
+#          /.well-known/oauth-authorization-server/api/auth: the 5 exact
+#          static RFC 9728 / 8414 OAuth discovery metadata routes served by
+#          createOAuthRoutes; nginx matches each with exact location =,
+#          restricts to GET/HEAD, forces Accept: application/json (preventing
+#          HTML fallback), and strips Cookie.
+#        - /api/auth/oauth2/token, /api/auth/oauth2/revoke,
+#          /api/auth/oauth2/register: OAuth machine endpoints (PKCE
+#          code/refresh exchange, token revocation, RFC 7591 client
+#          registration which grants zero access until a user approves on
+#          /auth/authorize behind Umbrel login). nginx restricts all three to
+#          exact POST/OPTIONS (for trusted-origin CORS preflight) and strips
+#          Cookie.
+#      - All UI pages (/welcome, /auth/*, /auth/authorize, /account/*,
+#        /admin/*), /_mail/*, /api/* (including sign-up/sign-in), collaboration
+#        WebSockets (/api/collaboration/relay), and /openpencil-objects/* stay
+#        behind Umbrel login. A server-level nginx guard rejects backslashes
+#        (\ or %5c), dot-segment traversal (. or .., raw or %2e/%2f-encoded),
+#        and duplicate slashes anywhere in the path across every location, and
+#        /api/ and / additionally 404 any raw $request_uri starting with a
+#        whitelisted prefix (such as trailing-slash variants).
+#   6. All sibling hostnames use full yakitori-openpencil_<service>_1 container
+#      names. Durable state lives only under APP_DATA_DIR/data, every datastore
+#      and mail service is credential-protected with derive_entropy secrets,
+#      and all images are pinned to multi-arch (amd64 + arm64) release tags and
+#      index digests. PostHog error tracking is left unconfigured (off), and
+#      the published cloud image has VITE_OPENPENCIL_FEEDBACK disabled.
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: yakitori-openpencil_router_1
+      APP_PORT: 80
+      # MCP clients on the user's LAN/tailnet call /mcp with OAuth or personal
+      # access Bearer tokens and discover/complete OAuth via RFC 9728/8414/7591.
+      # Browser pages (including /auth/authorize consent, sign-up/sign-in,
+      # /admin, /_mail/, /api/*, and /openpencil-objects/*) stay behind Umbrel
+      # login.
+      PROXY_AUTH_WHITELIST: "/mcp,/.well-known/oauth-protected-resource,/.well-known/oauth-protected-resource/mcp,/.well-known/oauth-protected-resource/api,/.well-known/oauth-authorization-server,/.well-known/oauth-authorization-server/api/auth,/api/auth/oauth2/token,/api/auth/oauth2/revoke,/api/auth/oauth2/register"
+      # PROXY_TIMEOUT left unset so MCP Streamable HTTP responses, large .fig
+      # uploads, and collaboration WebSockets never time out at the gateway.
+
+  # Single-origin reverse proxy in front of OpenPencil Cloud (:8787), Garage S3
+  # (:3900), and Mailpit (:8025). Inlined so Umbrel updates apply cleanly.
+  router:
+    image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    restart: on-failure
+    stop_grace_period: 30s
+    depends_on:
+      cloud:
+        condition: service_healthy
+      garage:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        default_canon="$${PUBLIC_DEFAULT_URL%/}"
+        raw="$$(printf '%s' "$${PUBLIC_URL:-}" | sed 's/^[[:space:]]*//; s/[[:space:]]*$$//')"
+        if [ -z "$$raw" ]; then raw="$$default_canon"; fi
+        while [ "$${raw%/}" != "$$raw" ]; do raw="$${raw%/}"; done
+        # Record custom https:// override hosts (e.g. tailscale serve) so nginx
+        # preserves X-Forwarded-Proto: https even when TLS terminates upstream.
+        hosts=/etc/nginx/openpencil-https-hosts.conf
+        : > "$$hosts"
+        if [ "$$raw" != "$$default_canon" ]; then
+          raw_lower="$$(printf '%s' "$$raw" | tr 'A-Z' 'a-z')"
+          case "$$raw_lower" in
+            https://*)
+              override_host="$${raw_lower#https://}"
+              override_host="$${override_host%%/*}"
+              override_host="$${override_host%:443}"
+              if printf '%s\n' "$$override_host" | grep -Eq '^(\[[0-9a-f:]+\]|[a-z0-9.-]+)(:[0-9]+)?$$'; then
+                printf '"%s" 1;\n' "$$override_host" >> "$$hosts"
+              fi
+              ;;
+          esac
+        fi
+        # Disable the built-in Mailpit inbox route once external SMTP is set.
+        smtp_host="$$(printf '%s' "$${SMTP_HOST:-}" | sed 's/^[[:space:]]*//; s/[[:space:]]*$$//')"
+        if [ -n "$$smtp_host" ]; then
+          printf '%s\n' "$$MAILPIT_DISABLED_CONF" > /etc/nginx/openpencil-mailpit.conf
+        else
+          printf '%s\n' "$$MAILPIT_ENABLED_CONF" > /etc/nginx/openpencil-mailpit.conf
+        fi
+        printf '%s\n' "$$NGINX_CONF" > /etc/nginx/conf.d/default.conf
+        exec /docker-entrypoint.sh nginx -g 'daemon off;'
+    environment:
+      PUBLIC_URL: ${APP_OPENPENCIL_URL}
+      PUBLIC_DEFAULT_URL: ${APP_OPENPENCIL_URL}
+      SMTP_HOST: ""
+      MAILPIT_DISABLED_CONF: |
+        location = /_mail {
+            return 404;
+        }
+        location ^~ /_mail/ {
+            return 404;
+        }
+      MAILPIT_ENABLED_CONF: |
+        location = /_mail {
+            return 301 /_mail/;
+        }
+        location ^~ /_mail/ {
+            proxy_set_header Host $$http_host;
+            proxy_set_header X-Real-IP $$remote_addr;
+            proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $$openpencil_proto;
+            proxy_set_header Authorization "Basic ${APP_OPENPENCIL_MAILPIT_BASIC_AUTH}";
+            proxy_set_header Cookie "";
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $$http_upgrade;
+            proxy_set_header Connection $$connection_upgrade;
+            proxy_buffering off;
+            proxy_read_timeout 3600s;
+            proxy_send_timeout 3600s;
+            proxy_pass http://$$openpencil_mailpit;
+        }
+      NGINX_CONF: |
+        map $$http_upgrade $$connection_upgrade {
+            default upgrade;
+            ''      close;
+        }
+
+        map $$http_host $$openpencil_https_host {
+            default 0;
+            ~*\.ts\.net(:[0-9]+)?$$ 1;
+            include /etc/nginx/openpencil-https-hosts.conf;
+        }
+
+        map "$$http_x_forwarded_proto|$$openpencil_https_host" $$openpencil_proto {
+            "~^https\|" https;
+            "~\|1$$"    https;
+            default     http;
+        }
+
+        server {
+            listen 80 default_server;
+            server_name _;
+
+            client_max_body_size 16m;
+            absolute_redirect off;
+            port_in_redirect off;
+
+            resolver 127.0.0.11 valid=30s ipv6=off;
+            set $$openpencil_cloud yakitori-openpencil_cloud_1:8787;
+            set $$openpencil_garage yakitori-openpencil_garage_1:3900;
+            set $$openpencil_mailpit yakitori-openpencil_mailpit_1:8025;
+
+            # Reject backslashes (\ or %5c), duplicate slashes (raw or
+            # %2f-encoded), and dot segments (. or .., raw or %2e-encoded)
+            # anywhere in the path before ? so raw-URI gateway matching and
+            # normalized nginx routing can never disagree.
+            if ($$request_uri ~* "^[^?]*(//|\\\\|%5c|(/|%2f)%2f|%2f/|(/|%2f)(\.|%2e){1,2}(/|%2f|\?|$$))") {
+                return 404;
+            }
+
+            location = /_router_health {
+                access_log off;
+                default_type text/plain;
+                return 200 "ok\n";
+            }
+
+            # Never expose the bare S3 bucket root.
+            location = /openpencil-objects {
+                return 404;
+            }
+
+            location = /openpencil-objects/ {
+                return 404;
+            }
+
+            # Presigned S3 uploads and downloads for .fig revisions and assets.
+            # Restores the internal Garage Host and preserves raw URI so AWS
+            # SigV4 signatures generated by cloud verify byte-for-byte.
+            location ^~ /openpencil-objects/ {
+                limit_except GET PUT {
+                    deny all;
+                }
+                client_max_body_size 0;
+                proxy_set_header Host $$openpencil_garage;
+                proxy_set_header Cookie "";
+                proxy_http_version 1.1;
+                proxy_set_header Connection "";
+                proxy_buffering off;
+                proxy_request_buffering off;
+                proxy_read_timeout 3600s;
+                proxy_send_timeout 3600s;
+                proxy_pass http://$$openpencil_garage;
+            }
+
+            # Built-in Mailpit inbox for zero-config verification emails
+            # (strictly behind Umbrel login; returns 404 when SMTP_HOST is set).
+            include /etc/nginx/openpencil-mailpit.conf;
+
+            # Streamable HTTP MCP endpoint (whitelisted; Bearer-authenticated).
+            location = /mcp {
+                proxy_set_header Host $$http_host;
+                proxy_set_header X-Real-IP $$remote_addr;
+                proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $$openpencil_proto;
+                proxy_set_header Cookie "";
+                proxy_http_version 1.1;
+                proxy_set_header Connection "";
+                proxy_buffering off;
+                proxy_read_timeout 3600s;
+                proxy_send_timeout 3600s;
+                proxy_pass http://$$openpencil_cloud;
+            }
+
+            location ^~ /mcp/ {
+                return 404;
+            }
+
+            # OAuth RFC 9728 / 8414 discovery metadata (5 exact whitelisted
+            # routes; read-only, JSON only, no cookies).
+            location = /.well-known/oauth-protected-resource {
+                limit_except GET {
+                    deny all;
+                }
+                proxy_set_header Host $$http_host;
+                proxy_set_header X-Real-IP $$remote_addr;
+                proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $$openpencil_proto;
+                proxy_set_header Cookie "";
+                proxy_set_header Accept "application/json";
+                proxy_http_version 1.1;
+                proxy_set_header Connection "";
+                proxy_pass http://$$openpencil_cloud;
+            }
+
+            location = /.well-known/oauth-protected-resource/mcp {
+                limit_except GET {
+                    deny all;
+                }
+                proxy_set_header Host $$http_host;
+                proxy_set_header X-Real-IP $$remote_addr;
+                proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $$openpencil_proto;
+                proxy_set_header Cookie "";
+                proxy_set_header Accept "application/json";
+                proxy_http_version 1.1;
+                proxy_set_header Connection "";
+                proxy_pass http://$$openpencil_cloud;
+            }
+
+            location = /.well-known/oauth-protected-resource/api {
+                limit_except GET {
+                    deny all;
+                }
+                proxy_set_header Host $$http_host;
+                proxy_set_header X-Real-IP $$remote_addr;
+                proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $$openpencil_proto;
+                proxy_set_header Cookie "";
+                proxy_set_header Accept "application/json";
+                proxy_http_version 1.1;
+                proxy_set_header Connection "";
+                proxy_pass http://$$openpencil_cloud;
+            }
+
+            location = /.well-known/oauth-authorization-server {
+                limit_except GET {
+                    deny all;
+                }
+                proxy_set_header Host $$http_host;
+                proxy_set_header X-Real-IP $$remote_addr;
+                proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $$openpencil_proto;
+                proxy_set_header Cookie "";
+                proxy_set_header Accept "application/json";
+                proxy_http_version 1.1;
+                proxy_set_header Connection "";
+                proxy_pass http://$$openpencil_cloud;
+            }
+
+            location = /.well-known/oauth-authorization-server/api/auth {
+                limit_except GET {
+                    deny all;
+                }
+                proxy_set_header Host $$http_host;
+                proxy_set_header X-Real-IP $$remote_addr;
+                proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $$openpencil_proto;
+                proxy_set_header Cookie "";
+                proxy_set_header Accept "application/json";
+                proxy_http_version 1.1;
+                proxy_set_header Connection "";
+                proxy_pass http://$$openpencil_cloud;
+            }
+
+            # OAuth machine endpoints (whitelisted; POST + CORS preflight
+            # OPTIONS only, no cookies).
+            location = /api/auth/oauth2/token {
+                limit_except POST OPTIONS {
+                    deny all;
+                }
+                proxy_set_header Host $$http_host;
+                proxy_set_header X-Real-IP $$remote_addr;
+                proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $$openpencil_proto;
+                proxy_set_header Cookie "";
+                proxy_http_version 1.1;
+                proxy_set_header Connection "";
+                proxy_pass http://$$openpencil_cloud;
+            }
+
+            location = /api/auth/oauth2/revoke {
+                limit_except POST OPTIONS {
+                    deny all;
+                }
+                proxy_set_header Host $$http_host;
+                proxy_set_header X-Real-IP $$remote_addr;
+                proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $$openpencil_proto;
+                proxy_set_header Cookie "";
+                proxy_http_version 1.1;
+                proxy_set_header Connection "";
+                proxy_pass http://$$openpencil_cloud;
+            }
+
+            location = /api/auth/oauth2/register {
+                limit_except POST OPTIONS {
+                    deny all;
+                }
+                proxy_set_header Host $$http_host;
+                proxy_set_header X-Real-IP $$remote_addr;
+                proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $$openpencil_proto;
+                proxy_set_header Cookie "";
+                proxy_http_version 1.1;
+                proxy_set_header Connection "";
+                proxy_pass http://$$openpencil_cloud;
+            }
+
+            # Real-time collaboration WebSocket relay (behind Umbrel login).
+            location = /api/collaboration/relay {
+                proxy_set_header Host $$http_host;
+                proxy_set_header X-Real-IP $$remote_addr;
+                proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $$openpencil_proto;
+                proxy_http_version 1.1;
+                proxy_set_header Upgrade $$http_upgrade;
+                proxy_set_header Connection $$connection_upgrade;
+                proxy_buffering off;
+                proxy_read_timeout 3600s;
+                proxy_send_timeout 3600s;
+                proxy_pass http://$$openpencil_cloud;
+            }
+
+            # Cloud API: rewrite internal Garage presigned URLs to the request
+            # origin under /openpencil-objects/ so browsers upload same-origin.
+            location ^~ /api/ {
+                if ($$request_uri ~* "^/+(mcp|\.well-known/oauth-(protected-resource|authorization-server)|api/auth/oauth2/(token|revoke|register))(/|\?|$$)") {
+                    return 404;
+                }
+                proxy_set_header Host $$http_host;
+                proxy_set_header X-Real-IP $$remote_addr;
+                proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $$openpencil_proto;
+                proxy_set_header Accept-Encoding "";
+                proxy_http_version 1.1;
+                proxy_set_header Connection "";
+                proxy_read_timeout 300s;
+                proxy_send_timeout 300s;
+
+                sub_filter_types application/json;
+                sub_filter_once off;
+                sub_filter 'http://yakitori-openpencil_garage_1:3900/openpencil-objects/' '$$openpencil_proto://$$http_host/openpencil-objects/';
+
+                proxy_pass http://$$openpencil_cloud;
+            }
+
+            # Editor SPA, portal pages (/welcome, /auth/*, /account/*, /admin/*),
+            # and static assets (all behind Umbrel login).
+            location / {
+                if ($$request_uri ~* "^/+(mcp|\.well-known/oauth-(protected-resource|authorization-server)|api/auth/oauth2/(token|revoke|register))(/|\?|$$)") {
+                    return 404;
+                }
+                proxy_set_header Host $$http_host;
+                proxy_set_header X-Real-IP $$remote_addr;
+                proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $$openpencil_proto;
+                proxy_http_version 1.1;
+                proxy_set_header Connection "";
+                proxy_pass http://$$openpencil_cloud;
+            }
+        }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/_router_health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  cloud:
+    image: ghcr.io/open-pencil/cloud:0.18.0@sha256:6f594e1741b0dacc19e865dfeed71ca1973cd1d399ac21833f48add5e8e0f28e
+    user: "1000:1000"
+    init: true
+    restart: on-failure
+    stop_grace_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      garage:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        node -e '
+          const fs = require("node:fs");
+          const env = process.env;
+          const fallbackUrl = (env.PUBLIC_DEFAULT_URL || "").trim().replace(/\/+$$/, "");
+          const candidateUrl = ((env.PUBLIC_URL || "").trim() || fallbackUrl).replace(/\/+$$/, "");
+          let parsed;
+          try {
+            const u = new URL(candidateUrl);
+            if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error("unsupported protocol");
+            parsed = u;
+          } catch {
+            console.warn("[yakitori-openpencil] Invalid PUBLIC_URL " + JSON.stringify(candidateUrl) + "; falling back to " + fallbackUrl);
+            parsed = new URL(fallbackUrl);
+          }
+          const publicOrigin = parsed.origin;
+          const trusted = new Set();
+          if (parsed.protocol === "https:") {
+            trusted.add("http://" + parsed.host);
+          } else if (parsed.protocol === "http:") {
+            trusted.add("https://" + parsed.host);
+          }
+          for (const entry of (env.TRUSTED_ORIGINS || "").split(",")) {
+            const trimmed = entry.trim().replace(/\/+$$/, "");
+            if (!trimmed) continue;
+            try {
+              const u = new URL(trimmed);
+              if (u.protocol === "http:" || u.protocol === "https:") trusted.add(u.origin);
+            } catch {}
+          }
+          trusted.delete(publicOrigin);
+          const enrollment = ["open", "approval", "closed"].includes((env.ENROLLMENT_MODE || "").trim())
+            ? env.ENROLLMENT_MODE.trim()
+            : "open";
+          const smtpHost = (env.SMTP_HOST || "").trim();
+          const lines = [
+            "schema_version = 2",
+            "",
+            "[deployment]",
+            "mode = \"self-hosted\"",
+            "public_url = " + JSON.stringify(publicOrigin),
+            "indexing = \"deny\"",
+            "trusted_origins = [" + [...trusted].map((u) => JSON.stringify(u)).join(", ") + "]",
+            "local_editor = true",
+            "agent_pairing = false",
+            "",
+            "[database]",
+            "",
+            "[authentication.enrollment]",
+            "mode = " + JSON.stringify(enrollment),
+            "notification_emails = []",
+            "",
+            "[authentication.email_password]",
+            "enabled = true",
+            "sign_up = true",
+            "minimum_password_length = 8",
+            "maximum_password_length = 128",
+            "verification_link_lifetime_minutes = 60",
+            "password_reset_link_lifetime_minutes = 60",
+            "compromised_password_check = false",
+            "",
+            "[authentication.mfa]",
+            "required_for_admins = false",
+            "totp = true",
+            "recovery_codes = true",
+            "trusted_device_lifetime_days = 14",
+            "",
+            "[authentication.passkeys]",
+            "enabled = true",
+            "rp_name = \"OpenPencil Cloud\"",
+            "",
+            "[authentication.trusted_proxies]",
+            "headers = []",
+            "addresses = []",
+            "",
+            "[object_storage]",
+            "endpoint = \"http://yakitori-openpencil_garage_1:3900\"",
+            "region = \"garage\"",
+            "bucket = \"openpencil-objects\"",
+            "force_path_style = true",
+            "checksum_verification = \"metadata\"",
+            "maximum_upload_bytes = 1073741824",
+            "",
+            "[collaboration]",
+            "maximum_message_bytes = 1048576",
+            "maximum_connections_per_room = 1000",
+            "",
+            "[documents]",
+            "retention_days = 30",
+            "purge_grace_days = 7",
+            "",
+            "[oauth]",
+            "enabled = true",
+            "",
+            "[email]",
+            "transport = \"smtp\"",
+          ];
+          if (smtpHost) {
+            const smtpFrom = (env.SMTP_FROM || "").trim() || "OpenPencil Cloud <noreply@openpencil.local>";
+            const parsedPort = Number.parseInt((env.SMTP_PORT || "587").trim(), 10);
+            const smtpPort = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535 ? parsedPort : 587;
+            const smtpSecure = (env.SMTP_SECURE || "false").trim().toLowerCase() === "true";
+            const hasSmtpAuth = Boolean((env.SMTP_USER || "").trim() && (env.SMTP_PASSWORD || "").trim());
+            lines.push("from = " + JSON.stringify(smtpFrom), "", "[email.smtp]");
+            lines.push("host = " + JSON.stringify(smtpHost));
+            lines.push("port = " + smtpPort);
+            lines.push("secure = " + (smtpSecure ? "true" : "false"));
+            if (hasSmtpAuth) {
+              lines.push("user = { from_env = \"SMTP_USER\" }");
+              lines.push("password = { from_env = \"SMTP_PASSWORD\" }");
+            }
+          } else {
+            lines.push("from = \"OpenPencil Cloud <cloud@localhost>\"", "", "[email.smtp]");
+            lines.push("host = \"yakitori-openpencil_mailpit_1\"");
+            lines.push("port = 1025");
+            lines.push("secure = false");
+            lines.push("user = { from_env = \"MAILPIT_SMTP_USER\" }");
+            lines.push("password = { from_env = \"MAILPIT_SMTP_PASSWORD\" }");
+          }
+          lines.push(
+            "",
+            "[workers.email]",
+            "batch_size = 50",
+            "interval_ms = 5000",
+            "lease_ms = 300000",
+            "maximum_attempts = 5",
+            "",
+            "[workers.cleanup]",
+            "enabled = true",
+            "batch_size = 100",
+            "interval_ms = 60000",
+            "lease_ms = 300000",
+            "",
+            "[entitlements]",
+            "source = \"static\"",
+            "",
+            "[entitlements.documents]",
+            "maximum_file_bytes = 1073741824",
+            "revision_history = true",
+            "",
+            "[entitlements.storage]",
+            "maximum_bytes = 1099511627776",
+            "",
+            "[entitlements.sharing]",
+            "links = true",
+            "guest_view = true",
+            "guest_edit = false",
+            "guest_presence = true",
+            "",
+            "[entitlements.collaboration]",
+            "enabled = true",
+            "maximum_participants = 100",
+            ""
+          );
+          fs.writeFileSync("/tmp/openpencil-cloud.toml", lines.join("\n"), { mode: 0o600 });
+        '
+        exec node server.mjs
+    environment:
+      HOME: /tmp
+      HOST: 0.0.0.0
+      PORT: 8787
+      OPENPENCIL_CLOUD_CONFIG: /tmp/openpencil-cloud.toml
+      OPENPENCIL_CLOUD_SITE_DIR: /app/site
+      PUBLIC_URL: ${APP_OPENPENCIL_URL}
+      PUBLIC_DEFAULT_URL: ${APP_OPENPENCIL_URL}
+      TRUSTED_ORIGINS: ""
+      ENROLLMENT_MODE: open
+      DATABASE_URL: postgresql://openpencil:${APP_OPENPENCIL_DB_PASSWORD}@yakitori-openpencil_postgres_1:5432/openpencil
+      BETTER_AUTH_SECRET: ${APP_OPENPENCIL_AUTH_SECRET}
+      S3_ACCESS_KEY_ID: ${APP_OPENPENCIL_S3_ACCESS_KEY}
+      S3_SECRET_ACCESS_KEY: ${APP_OPENPENCIL_S3_SECRET_KEY}
+      MAILPIT_SMTP_USER: openpencil
+      MAILPIT_SMTP_PASSWORD: ${APP_OPENPENCIL_MAILPIT_PASSWORD}
+      SMTP_HOST: ""
+      SMTP_PORT: "587"
+      SMTP_SECURE: "false"
+      SMTP_USER: ""
+      SMTP_PASSWORD: ""
+      SMTP_FROM: ""
+      DO_NOT_TRACK: "1"
+    # Probe /health rather than /ready so idle healthchecks don't write/delete a
+    # Garage S3 object every 15s (startup already gates on postgres & garage
+    # health and binds :8787 only after migrations finish).
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8787/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  postgres:
+    image: postgres:17.12-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    restart: on-failure
+    stop_grace_period: 1m
+    environment:
+      POSTGRES_DB: openpencil
+      POSTGRES_USER: openpencil
+      POSTGRES_PASSWORD: ${APP_OPENPENCIL_DB_PASSWORD}
+    volumes:
+      - ${APP_DATA_DIR}/data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U openpencil -d openpencil"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  garage:
+    image: dxflrs/garage:v2.3.0@sha256:866bd13ed2038ba7e7190e840482bc27234c4afaf77be8cfa439ae088c1e4690
+    user: "1000:1000"
+    restart: on-failure
+    stop_grace_period: 1m
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
+    environment:
+      GARAGE_DEFAULT_ACCESS_KEY: ${APP_OPENPENCIL_S3_ACCESS_KEY}
+      GARAGE_DEFAULT_SECRET_KEY: ${APP_OPENPENCIL_S3_SECRET_KEY}
+      GARAGE_DEFAULT_BUCKET: openpencil-objects
+    volumes:
+      - ${APP_DATA_DIR}/data/garage-meta:/var/lib/garage/meta
+      - ${APP_DATA_DIR}/data/garage-data:/var/lib/garage/data
+      - ${APP_DATA_DIR}/garage.toml:/etc/garage.toml:ro
+    healthcheck:
+      test: ["CMD", "/garage", "-c", "/etc/garage.toml", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  mailpit:
+    image: axllent/mailpit:v1.31.0@sha256:c96991d9bef73594c246d89ca81411d4e916f03e76a7d2d72fa2ab5dd3c9ce24
+    user: "1000:1000"
+    restart: on-failure
+    stop_grace_period: 30s
+    environment:
+      MP_DATABASE: /data/mailpit.db
+      MP_WEBROOT: /_mail
+      MP_DISABLE_VERSION_CHECK: "true"
+      MP_SMTP_DISABLE_RDNS: "true"
+      MP_MAX_MESSAGES: "500"
+      MP_MAX_AGE: 7d
+      MP_SMTP_AUTH: "openpencil:${APP_OPENPENCIL_MAILPIT_PASSWORD}"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+      MP_UI_AUTH: "openpencil:${APP_OPENPENCIL_MAILPIT_PASSWORD}"
+    volumes:
+      - ${APP_DATA_DIR}/data/mailpit:/data
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s

@@ -1,0 +1,203 @@
+manifestVersion: 2.0
+id: yakitori-openpencil
+storage:
+  dataRoot: data
+category: developer
+name: OpenPencil
+version: "0.18.0"
+tagline: Open-source, AI-native Figma-compatible design editor with Cloud sync and MCP
+icon: https://raw.githubusercontent.com/open-pencil/open-pencil/v0.18.0/packages/docs/public/bimi.svg
+description: >-
+  OpenPencil is an open-source, AI-native design editor that opens and saves
+  Figma `.fig` files directly in your browser, with auto layout, components,
+  variables, real-time multiplayer collaboration, comments, version history,
+  and code export—all stored privately on your Umbrel.
+
+
+  This package runs OpenPencil Cloud (serving the web editor, portal, API,
+  WebSocket collaboration relay, and built-in MCP server), PostgreSQL 17, a
+  single-node Garage S3 object store for immutable `.fig` revisions, and an
+  inline nginx router that serves everything on one HTTPS origin. A local
+  Mailpit inbox is bundled at `/_mail/` so account verification emails work out
+  of the box without configuring an external SMTP server.
+
+
+  🛠️ SET-UP INSTRUCTIONS
+
+
+  Open OpenPencil over HTTPS. You can design immediately with local files (no
+  account needed), or click **Sign in** to create a Cloud account for synced
+  workspaces, revision history, sharing, collaboration, and MCP access.
+
+
+  - **Confirming your account without SMTP:** After signing up, open
+  `https://<device>.local:8795/_mail/` in the same browser to read the
+  verification email and click the confirmation link. To send real emails
+  instead (for team invites and password resets), set `SMTP_HOST`,
+  `SMTP_PORT`, `SMTP_FROM`, and optionally `SMTP_USER` / `SMTP_PASSWORD` in
+  this app's Environment settings.
+
+
+  - **Promoting a deployment admin (optional):** To access the `/admin` server
+  console, sign in once and grant your account admin and enrollment approval in
+  PostgreSQL from the host: `sudo docker exec yakitori-openpencil_postgres_1
+  psql -U openpencil -d openpencil -c "UPDATE \"user\" SET role = 'admin' WHERE
+  email = lower(trim('you@example.com')); INSERT INTO enrollment (id,
+  email_normalized, status, reviewed_at, reviewed_by, approved_user_id) SELECT
+  gen_random_uuid(), email, 'approved', now(), 'cli-bootstrap', id FROM
+  \"user\" WHERE email = lower(trim('you@example.com')) ON CONFLICT
+  (email_normalized) DO UPDATE SET status = 'approved', reviewed_at = now(),
+  reviewed_by = 'cli-bootstrap', approved_user_id =
+  EXCLUDED.approved_user_id;"`. If `/admin` asks for two-step verification,
+  enable an authenticator app under **Account → Security** and sign out and
+  back in.
+
+
+  - **Accessing over Tailscale or LAN IP:** Set `PUBLIC_URL` in this app's
+  Environment settings to your exact HTTPS address (for example
+  `https://<tailscale-ip>:8795` or a `tailscale serve` `https://*.ts.net` URL).
+
+
+  🤖 AI ASSISTANTS
+
+
+  OpenPencil Cloud exposes a Streamable HTTP MCP server at
+  `https://<device>.local:8795/mcp` (or `<PUBLIC_URL>/mcp`) so coding agents
+  such as Claude Code, Codex, and Cursor on your LAN or tailnet can inspect and
+  edit your Cloud workspaces and open documents.
+
+
+  Connect using either OAuth (dynamic client registration is enabled; your
+  browser opens `/auth/authorize` behind Umbrel login to pick a workspace and
+  approve scopes) or a Personal Access Token created under **Account → Access
+  tokens** (`Authorization: Bearer <token>`). OAuth discovery advertises your
+  `https://` `PUBLIC_URL`, so OAuth clients must trust Umbrel's local
+  certificate (for example via `NODE_EXTRA_CA_CERTS`) or connect through
+  `tailscale serve`; a Personal Access Token also works over plain `http://` on
+  port `8795` as a fallback. Hosted cloud MCP connectors such as claude.ai or
+  ChatGPT cannot reach a `.local` or LAN address unless you expose the app on a
+  public HTTPS URL and set `PUBLIC_URL`.
+
+
+  Inside the editor, you can also bring your own AI provider API keys
+  (Anthropic, OpenAI, OpenRouter, Ollama, and others) in **Settings → AI**.
+
+
+  ⚠️ GOOD TO KNOW
+
+
+  umbrelOS 2.0 or newer is required, and **HTTPS is required** for session
+  cookies, Passkeys, and presigned S3 document uploads. Accept or install
+  Umbrel's local certificate, or front the app with Tailscale Serve and set
+  `PUBLIC_URL`.
+
+
+  All editor pages, sign-up/sign-in endpoints, `/auth/authorize`, `/admin`,
+  `/_mail/`, `/api/*`, collaboration WebSockets, and presigned S3 object paths
+  stay behind Umbrel's login. Only exact `/mcp`, the five exact OAuth discovery
+  metadata paths (`/.well-known/oauth-protected-resource`,
+  `/.well-known/oauth-protected-resource/mcp`,
+  `/.well-known/oauth-protected-resource/api`,
+  `/.well-known/oauth-authorization-server`, and
+  `/.well-known/oauth-authorization-server/api/auth`), and the OAuth machine
+  endpoints `/api/auth/oauth2/token`, `/api/auth/oauth2/revoke`, and
+  `/api/auth/oauth2/register` bypass Umbrel's login: `/mcp` requires a valid
+  Bearer token on every request, and OAuth registration grants no access until
+  a logged-in user approves it on `/auth/authorize`.
+
+
+  Because all web pages, `/api/*`, collaboration WebSockets, and share links
+  sit behind Umbrel's login by default, collaborators and guests need Umbrel
+  access unless you turn off "Require Umbrel login" in this app's settings.
+  Before turning off "Require Umbrel login" (for collaborators, the native
+  OpenPencil Desktop app, or a public URL), **configure external `SMTP_HOST`**
+  (which disables `/_mail/` so verification and password-reset links aren't
+  exposed) **and set `ENROLLMENT_MODE` to `approval` or `closed`** (otherwise
+  default `open` lets anyone who can reach the port sign up). Back up
+  PostgreSQL (`data/postgres`) and object storage (`data/garage-meta`,
+  `data/garage-data`) together so revisions and metadata stay in sync; note
+  that moving this app's data folder to an external drive excludes it from
+  Umbrel's built-in backups.
+releaseNotes: >-
+  Initial Umbrel package of OpenPencil 0.18.0 (amd64 and arm64), with
+  PostgreSQL 17, Garage single-node S3 storage, single-origin HTTPS routing for
+  presigned uploads and collaboration WebSockets, built-in Mailpit verification
+  inbox at /_mail/, and the OAuth-enabled MCP server at /mcp.
+developer: OpenPencil
+website: https://openpencil.dev
+dependencies: []
+repo: https://github.com/open-pencil/open-pencil
+support: https://github.com/open-pencil/open-pencil/issues
+port: 8795
+requiresHttps: true
+gallery:
+  - https://raw.githubusercontent.com/open-pencil/open-pencil/v0.18.0/packages/docs/public/screenshot.png
+  - https://raw.githubusercontent.com/open-pencil/open-pencil/v0.18.0/packages/docs/public/social.png
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+environment:
+  - name: PUBLIC_URL
+    services:
+      - cloud
+      - router
+    note: >-
+      Canonical HTTPS address for sign-in, Passkeys, WebSocket relay, and MCP
+      OAuth metadata. Leave unset for https://<device>.local:8795, or set your
+      Tailscale IP or https://*.ts.net URL.
+  - name: TRUSTED_ORIGINS
+    services:
+      - cloud
+    note: >-
+      Optional comma-separated extra browser origins allowed by CORS and auth
+      (for example https://192.168.1.50:8795).
+  - name: ENROLLMENT_MODE
+    default: "open"
+    options: ["open", "approval", "closed"]
+    services:
+      - cloud
+    note: >-
+      Who may create Cloud accounts: open (anyone who can reach the login),
+      approval (admin reviews new accounts), or closed (no new sign-ups).
+  - name: SMTP_HOST
+    services:
+      - cloud
+      - router
+    note: >-
+      Optional external SMTP server hostname. When unset, emails go to the
+      built-in Mailpit inbox at /_mail/. Setting SMTP_HOST disables /_mail/.
+  - name: SMTP_PORT
+    default: "587"
+    services:
+      - cloud
+    note: >-
+      External SMTP port (for example 587 for STARTTLS or 465 with
+      SMTP_SECURE=true). Used only when SMTP_HOST is set.
+  - name: SMTP_SECURE
+    default: "false"
+    options: ["false", "true"]
+    services:
+      - cloud
+    note: >-
+      Use implicit TLS (SMTPS, typically port 465) for external SMTP. Set false
+      for STARTTLS on port 587.
+  - name: SMTP_USER
+    services:
+      - cloud
+    note: >-
+      Optional username for external SMTP authentication (pair with
+      SMTP_PASSWORD).
+  - name: SMTP_PASSWORD
+    services:
+      - cloud
+    note: >-
+      Optional password for external SMTP authentication (pair with SMTP_USER).
+  - name: SMTP_FROM
+    services:
+      - cloud
+    note: >-
+      Sender address for external SMTP emails, for example OpenPencil Cloud
+      <noreply@example.com>. Set this whenever SMTP_HOST is configured (the
+      fallback noreply@openpencil.local is rejected by most SMTP servers).
+submitter: Yakitori
+submission: https://github.com/Oni-giri/yakitoris-app-store
