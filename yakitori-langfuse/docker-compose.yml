@@ -33,7 +33,10 @@
 #        /anthropic/v1/{messages,messages/count_tokens,models}; every one
 #        requires a gateway API key (Authorization: Bearer or x-api-key)
 #        validated against Langfuse web. nginx 404s the bare prefixes, allows
-#        only GET/POST, and strips Cookie headers.
+#        only GET/POST (plus OPTIONS preflight), and strips Cookie headers. nginx answers CORS
+#        preflights (OPTIONS, 204) and adds Access-Control-Allow-Origin: * so
+#        browser apps can call the gateway with their own key; credentials
+#        are never allowed, so no ambient Umbrel or Langfuse session is used.
 #      - Umbrel matches the whitelist on the raw path while nginx routes on the
 #        normalized one, so the catch-all location 404s any raw URI that starts
 #        with a public prefix (e.g. /openai/%2e%2e/api/trpc/...).
@@ -199,7 +202,20 @@ services:
             }
 
             location ^~ /openai/ {
-                limit_except GET POST {
+                # Browser clients (e.g. OpenPencil's AI settings) call these
+                # APIs cross-origin with an Authorization or x-api-key header,
+                # so answer the CORS preflight here. Safe with any origin:
+                # Cookie is stripped and credentials are never allowed, so a
+                # page can only use an API key it already holds.
+                if ($$request_method = OPTIONS) {
+                    add_header Access-Control-Allow-Origin "*" always;
+                    add_header Access-Control-Allow-Methods "GET, POST, OPTIONS" always;
+                    add_header Access-Control-Allow-Headers $$http_access_control_request_headers always;
+                    add_header Access-Control-Max-Age 600 always;
+                    add_header Vary "Access-Control-Request-Headers" always;
+                    return 204;
+                }
+                limit_except GET POST OPTIONS {
                     deny all;
                 }
                 proxy_set_header Host $$http_host;
@@ -213,11 +229,29 @@ services:
                 proxy_request_buffering off;
                 proxy_read_timeout 3600s;
                 proxy_send_timeout 3600s;
+                proxy_hide_header Access-Control-Allow-Origin;
+                proxy_hide_header Access-Control-Allow-Credentials;
+                proxy_hide_header Access-Control-Expose-Headers;
+                add_header Access-Control-Allow-Origin "*" always;
+                add_header Access-Control-Expose-Headers "*" always;
                 proxy_pass http://$$langfuse_gateway;
             }
 
             location ^~ /anthropic/ {
-                limit_except GET POST {
+                # Browser clients (e.g. OpenPencil's AI settings) call these
+                # APIs cross-origin with an Authorization or x-api-key header,
+                # so answer the CORS preflight here. Safe with any origin:
+                # Cookie is stripped and credentials are never allowed, so a
+                # page can only use an API key it already holds.
+                if ($$request_method = OPTIONS) {
+                    add_header Access-Control-Allow-Origin "*" always;
+                    add_header Access-Control-Allow-Methods "GET, POST, OPTIONS" always;
+                    add_header Access-Control-Allow-Headers $$http_access_control_request_headers always;
+                    add_header Access-Control-Max-Age 600 always;
+                    add_header Vary "Access-Control-Request-Headers" always;
+                    return 204;
+                }
+                limit_except GET POST OPTIONS {
                     deny all;
                 }
                 proxy_set_header Host $$http_host;
@@ -231,6 +265,11 @@ services:
                 proxy_request_buffering off;
                 proxy_read_timeout 3600s;
                 proxy_send_timeout 3600s;
+                proxy_hide_header Access-Control-Allow-Origin;
+                proxy_hide_header Access-Control-Allow-Credentials;
+                proxy_hide_header Access-Control-Expose-Headers;
+                add_header Access-Control-Allow-Origin "*" always;
+                add_header Access-Control-Expose-Headers "*" always;
                 proxy_pass http://$$langfuse_gateway;
             }
 
