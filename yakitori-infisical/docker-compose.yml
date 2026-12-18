@@ -1,23 +1,26 @@
-# Infisical 0.167.15 standalone, adapted for umbrelOS 2.0+:
+# Infisical 0.167.29 standalone, adapted for umbrelOS 2.0+:
 #   1. Served over Umbrel's HTTPS proxy so Secure refresh cookies, WebAuthn
 #      passkeys, OAuth callbacks, and CLI/SDK/agent URLs share one HTTPS origin.
 #   2. API (including Agent Vault, ACME, OIDC discovery, and SCIM), secret-scanning
 #      webhook, SCEP, and EST routes bypass Umbrel's browser login so CLIs, SDKs,
 #      agents, and enrollment clients authenticate directly with Infisical.
 #      Whitelist audit against the v0.167.15 routers (backend/src/server/routes,
-#      backend/src/ee/routes): every /api route runs verifyAuth (JWT, machine
-#      identity, service token, or OAuth) except routes built for external
-#      callers that carry their own credential: machine-identity and LDAP/OIDC/
-#      SSO logins and callbacks, ACME/EST/SCEP/OCSP/CRL for PKI clients, shared-
-#      secret and secret-request links (unguessable id plus key), MFA and
-#      email-token flows (account recovery, password reset; no SMTP by default),
-#      and public CA certificates and JWKS. Self-service sign-up closes when
-#      first-run setup completes (completeSetup({closeSignUp: true})). The only
-#      routes that could take over the instance are POST /api/v1/admin/signup
-#      and /api/v1/admin/bootstrap before setup; INITIAL_SETUP_ACTIVATION_TOKEN
-#      (Umbrel's per-device app password) makes both require a secret only the
-#      owner sees. A PROXY_AUTH_BLACKLIST would not be enough there, because
-#      Fastify decodes percent-escapes the gateway matches literally.
+#      backend/src/ee/routes), rechecked for the routes added up to v0.167.29:
+#      every /api route runs verifyAuth (JWT, machine identity, service token,
+#      or OAuth) except routes built for external callers that carry their own
+#      credential: machine-identity and LDAP/OIDC/SSO logins and callbacks,
+#      ACME/EST/SCEP/OCSP/CRL and Microsoft autoenrollment for PKI clients, IaC
+#      run jobs (per-job token), shared-secret and secret-request links
+#      (unguessable id plus key), MFA and email-token flows (account recovery,
+#      password reset; no SMTP by default), and public CA certificates and
+#      JWKS. Self-service sign-up closes when first-run setup completes
+#      (completeSetup({closeSignUp: true})). The only routes that could take
+#      over the instance are POST /api/v1/admin/signup and
+#      /api/v1/admin/bootstrap before setup; INSTANCE_SETUP_TOKEN (the first 32
+#      characters of Umbrel's per-device app password) makes both require a
+#      secret only the owner sees. A PROXY_AUTH_BLACKLIST would not be enough
+#      there, because Fastify decodes percent-escapes the gateway matches
+#      literally.
 #   3. Independent per-device secrets (including a 256-bit ROOT_ENCRYPTION_KEY)
 #      are derived from the Umbrel seed in exports.sh.
 #   4. PostgreSQL and password-protected Redis (with AOF persistence) store
@@ -78,10 +81,23 @@ services:
       start_period: 10s
 
   backend:
-    image: infisical/infisical:v0.167.15@sha256:dcf4e51364c03f2263769a45cb03be42c7caf9caa3dc18d4eeba344faeed8a1e
+    image: infisical/infisical:v0.167.29@sha256:f734ecff139662a9fe37af530706fda2cbef8510ddd35a360ef427a71385542a
     restart: on-failure
     init: true
     stop_grace_period: 1m
+    # Infisical refuses to start if INSTANCE_SETUP_TOKEN is longer than 32
+    # characters, and Umbrel's app password has 64, so pass its first 32. If the
+    # password is missing, stop instead of leaving first-run setup open. The last
+    # part is the image's own command.
+    command:
+      - sh
+      - -c
+      - |
+        : "$${UMBREL_APP_PASSWORD:?is required}"
+        INSTANCE_SETUP_TOKEN="$$(printf '%.32s' "$$UMBREL_APP_PASSWORD")"
+        export INSTANCE_SETUP_TOKEN
+        unset UMBREL_APP_PASSWORD
+        exec ./standalone-entrypoint.sh
     depends_on:
       postgres:
         condition: service_healthy
@@ -102,9 +118,9 @@ services:
       REDIS_URL: redis://:${APP_INFISICAL_REDIS_PASSWORD}@yakitori-infisical_redis_1:6379
       # /api/* bypasses Umbrel login, so first-run admin sign-up and API
       # bootstrap must not be open to anyone on the LAN before the owner
-      # finishes setup. Infisical then requires this token; Umbrel shows it as
-      # the app's password (deterministicPassword). Ignored once set up.
-      INITIAL_SETUP_ACTIVATION_TOKEN: ${APP_PASSWORD}
+      # finishes setup. The command below turns this password, which Umbrel
+      # shows for the app (deterministicPassword), into INSTANCE_SETUP_TOKEN.
+      UMBREL_APP_PASSWORD: ${APP_PASSWORD}
       # Trust X-Forwarded-For only from Umbrel's Docker bridge subnet so external
       # clients cannot spoof proxy headers. Note: umbrelOS 2.0's HTTPS LAN ingress
       # connects to AppGateway over loopback without forwarding the peer IP, so
