@@ -1,4 +1,4 @@
-# n8n 3.4.3 (main server + external JS/Python task runners + nginx guard
+# n8n 3.6.5 (main server + external JS/Python task runners + nginx guard
 # router), adapted for umbrelOS 2.0+:
 #   1. Runs n8n 3.x with external task runners (`n8nio/runners:3.4.3`, JS and
 #      Python Code nodes) instead of the deprecated in-process runner mode. The
@@ -150,7 +150,7 @@ services:
       start_period: 10s
 
   server:
-    image: n8nio/n8n:3.4.3@sha256:ea94f42e49abeab5071e578052090c82d408d7aa993552b037a768f28d3f61b3
+    image: n8nio/n8n:3.6.5@sha256:6e4fa8f08d4f8f6b338692a5ca0fa352a3ba619eeea6f0be86032a0548aec770
     restart: on-failure
     stop_grace_period: 1m
     extra_hosts:
@@ -185,7 +185,7 @@ services:
       start_period: 120s
 
   runners:
-    image: n8nio/runners:3.4.3@sha256:93376b4c3c73bcf154d77cd141bacb67ed094069e64f35f36ecc90575e20cd70
+    image: n8nio/runners:3.6.5@sha256:95eadb0ce7560759cb93090af3c153e84c8029a9abe6ee71de9a508c557e9b6f
     restart: on-failure
     stop_grace_period: 1m
     depends_on:
