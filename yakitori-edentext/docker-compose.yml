@@ -1,4 +1,4 @@
-# EdenText 0.15.0 static browser word processor + optional nginx AI/STT proxy,
+# EdenText 0.18.0 static browser word processor + optional nginx AI/STT proxy,
 # adapted for umbrelOS 2.0+:
 #   1. Served over Umbrel's HTTPS proxy (requiresHttps: true) so Service Worker
 #      offline caching, microphone dictation, WebCrypto PBKDF2, and File System
@@ -22,7 +22,7 @@ services:
       PROXY_TIMEOUT: 600000
 
   web:
-    image: ghcr.io/stffnb/edentext:v0.15.0@sha256:c3cca5f55bd8f0a19d5da3394f666e06ac2e40d8f3c404b9320d512b0b36cfdb
+    image: ghcr.io/stffnb/edentext:v0.18.0@sha256:37077caf35cd333d510300794fbd0fe1ac3aa4d380d0392facac2bd8ccd290e7
     restart: on-failure
     stop_grace_period: 15s
     entrypoint:
