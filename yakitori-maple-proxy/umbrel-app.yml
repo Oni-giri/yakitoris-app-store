@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: ai
 name: Maple Proxy
-version: "0.5.1-umbrel.1"
+version: "0.6.4"
 tagline: Use Maple's private AI models from any OpenAI-compatible agent or app
 icon: https://raw.githubusercontent.com/MaplePrivacyLabs/Maple/58bca75907877313b0db0ed969514b1a61ccab13/apps/maple-research/frontend/public/maple-app-icon-vector.svg
 description: >-
@@ -57,10 +57,8 @@ description: >-
   services can't reach a `.local` or LAN address; use your tailnet or another
   tunnel for remote agents.
 releaseNotes: >-
-  Redesigned setup page with a light, dark and automatic theme (remembered per
-  browser). The page no longer loads fonts from Google. Disabled buttons now
-  look disabled, and deleting a saved key is a press-and-hold. Maple Proxy is
-  still 0.5.1; your saved key and settings are kept.
+  Updates Maple Proxy to 0.6.4. See what changed upstream:
+  https://github.com/MaplePrivacyLabs/Maple/releases
 developer: Maple Privacy Labs
 website: https://maple.ai
 dependencies: []

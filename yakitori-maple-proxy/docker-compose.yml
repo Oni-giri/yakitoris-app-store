@@ -1,4 +1,4 @@
-# Maple Proxy 0.5.1 (from Maple v3.4.10) plus a small credential front,
+# Maple Proxy 0.6.4 (from Maple v3.4.10) plus a small credential front,
 # adapted for umbrelOS 2.0+:
 #   1. Upstream ships only the proxy binary, with no web UI. The "web" service
 #      is ghcr.io/oni-giri/maple-proxy-umbrel (source and tests:
@@ -88,7 +88,7 @@ services:
       start_period: 10s
 
   proxy:
-    image: ghcr.io/mapleprivacylabs/maple-proxy:0.5.1@sha256:2fdff64378e418c4baf4542a5f1f933175f6592107736077eadadcda57b25c3c
+    image: ghcr.io/mapleprivacylabs/maple-proxy:0.6.4@sha256:febcc6918cbf702401576878928d5e5b9e63e281e6dda4873e0945994d564fce
     restart: on-failure
     init: true
     environment:
