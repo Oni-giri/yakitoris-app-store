@@ -1,4 +1,4 @@
-# It's a Plan Community 1.13.0, adapted from
+# It's a Plan Community 2.1.0, adapted from
 # https://github.com/croffasia/itsaplan/blob/v1.13.0/docker-compose.yml
 #
 # Umbrel-specific changes:
@@ -297,7 +297,7 @@ services:
   # Backs up the database and applies migrations before application services
   # start. The backup directory is persistent and dumps are retained for 30 days.
   migrate:
-    image: ghcr.io/croffasia/itsaplan-api:1.13.0@sha256:ce6115bc891a546da96746a8e1c002a9fe51128c8d5e720622c750ec079f6219
+    image: ghcr.io/croffasia/itsaplan-api:2.1.0@sha256:ba4537dddb6937fb32500d502ce6da475b5c29097107f1426e643bf527f0a059
     # Deliberately not on-failure: every run takes a database dump first, so a
     # persistently failing migration would loop and fill db-backups with dumps.
     restart: "no"
@@ -312,7 +312,7 @@ services:
       - ${APP_DATA_DIR}/data/db-backups:/backups
 
   api:
-    image: ghcr.io/croffasia/itsaplan-api:1.13.0@sha256:ce6115bc891a546da96746a8e1c002a9fe51128c8d5e720622c750ec079f6219
+    image: ghcr.io/croffasia/itsaplan-api:2.1.0@sha256:ba4537dddb6937fb32500d502ce6da475b5c29097107f1426e643bf527f0a059
     restart: on-failure
     init: true
     stop_grace_period: 1m
@@ -374,7 +374,7 @@ services:
 
   # Webhooks, imports, notifications, and agent schedules.
   worker:
-    image: ghcr.io/croffasia/itsaplan-worker:1.13.0@sha256:4eba777fe6cded029962c313a1e70fda232123f6b1b22e3357b9656d7d4801cf
+    image: ghcr.io/croffasia/itsaplan-worker:2.1.0@sha256:55d570172766e2a8bd3602f7b1929d19bf62939bf75b2cee447f583b3350f329
     restart: on-failure
     init: true
     stop_grace_period: 1m
@@ -398,7 +398,7 @@ services:
 
   # Telegram long polling must remain a single replica.
   bot:
-    image: ghcr.io/croffasia/itsaplan-bot:1.13.0@sha256:a7bfe8d61e2e04aea38ec057969906f6278d5acac1bf40882890fccf082018de
+    image: ghcr.io/croffasia/itsaplan-bot:2.1.0@sha256:6b9410e90d69d1152a9a74f47d2da5d2aa97a02fea0cf00eefc0859f60f0f63c
     restart: on-failure
     init: true
     stop_grace_period: 30s
@@ -413,7 +413,7 @@ services:
       APP_ENCRYPTION_KEY: ${APP_ITSAPLAN_ENCRYPTION_KEY}
 
   web:
-    image: ghcr.io/croffasia/itsaplan-web:1.13.0@sha256:de5f57c2a4edc7aa662081858f6f9fb376943b2d92b0a099c7a5dad91d890578
+    image: ghcr.io/croffasia/itsaplan-web:2.1.0@sha256:b760f89e63910c544bd1670e55b60f51892e720d8ab04c961206b56bd2869e70
     restart: on-failure
     init: true
     stop_grace_period: 1m
