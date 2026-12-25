@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: developer
 name: Chartbrew
-version: "6.0.1-umbrel.1"
+version: "6.0.2"
 tagline: Live dashboards and reports from your databases and APIs, with an AI assistant
 icon: https://avatars.githubusercontent.com/u/57401255?s=512&v=4
 description: >-
@@ -66,20 +66,8 @@ description: >-
 
   The in-app news feed and update check contact chartbrew.com.
 releaseNotes: >-
-  Security and reliability update for the Chartbrew 6.0.1 package.
-
-
-  Only the Data API, MCP, and MCP's OAuth endpoints now skip Umbrel's login, so
-  nobody on your network can claim the first account before you do. The
-  built-in front end also no longer lets one request's body be read as a second
-  request on the shared API connection.
-
-
-  Scheduled and alert snapshot reports now render: Chartbrew's headless browser
-  loads pages over the app's internal network instead of the public address. A
-  failed database migration now restarts the API instead of leaving it idle.
-  `CB_MAIL_SECURE=false` now works for STARTTLS on port 587, and the Data API is
-  available at `/api/v1`.
+  Updates Chartbrew to 6.0.2. See what changed upstream:
+  https://github.com/chartbrew/chartbrew/releases/tag/v6.0.2
 developer: Chartbrew (Depomo Ltd)
 website: https://chartbrew.com
 dependencies: []
