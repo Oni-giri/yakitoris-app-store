@@ -1,4 +1,4 @@
-# Infisical 0.167.29 standalone, adapted for umbrelOS 2.0+:
+# Infisical 0.167.31 standalone, adapted for umbrelOS 2.0+:
 #   1. Served over Umbrel's HTTPS proxy so Secure refresh cookies, WebAuthn
 #      passkeys, OAuth callbacks, and CLI/SDK/agent URLs share one HTTPS origin.
 #   2. API (including Agent Vault, ACME, OIDC discovery, and SCIM), secret-scanning
@@ -81,7 +81,7 @@ services:
       start_period: 10s
 
   backend:
-    image: infisical/infisical:v0.167.29@sha256:f734ecff139662a9fe37af530706fda2cbef8510ddd35a360ef427a71385542a
+    image: infisical/infisical:v0.167.31@sha256:2cf70ad7b72d15074fac3ba3ca14a12d4b9ccacd7cc09d0287d2371e3b52bf6a
     restart: on-failure
     init: true
     stop_grace_period: 1m

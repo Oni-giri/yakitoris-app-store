@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: developer
 name: Infisical
-version: "0.167.29"
+version: "0.167.31"
 tagline: Secrets, PKI certificates, KMS, and Agent Vault for teams and AI agents
 icon: https://avatars.githubusercontent.com/u/107880645?s=512&v=4
 description: >-
@@ -63,26 +63,8 @@ description: >-
   note that client-certificate mTLS headers cannot be terminated at Umbrel's
   proxy.
 releaseNotes: >-
-  Security update: Infisical 0.167.29 moves to Node.js 26.15.1, which fixes
-  CVE-2026-143945, a critical flaw in how Node.js parses JSON. The version
-  shipped before (0.167.15) is affected, so update soon.
-
-
-  Back up this app's data first. The first start runs Infisical's database
-  migrations, which delete some old data, so if you need to go back to 0.167.15,
-  restore that backup.
-
-
-  Also new: the redesigned Infisical web interface opens by default (you can
-  switch back to Classic from the account menu), and tools on Infisical's MCP
-  server are now named with a `secrets-management.` prefix, so update MCP
-  clients that list tools by name. On an instance you have not set up yet, the
-  setup page now asks for a setup token: the first 32 characters of the password
-  Umbrel shows for this app. Instances that are already set up are unaffected.
-
-
-  Full upstream notes:
-  https://github.com/Infisical/infisical/releases/tag/v0.167.29
+  Updates Infisical to 0.167.31. See what changed upstream:
+  https://github.com/Infisical/infisical/releases/tag/v0.167.31
 developer: Infisical Inc.
 website: https://infisical.com
 dependencies: []
