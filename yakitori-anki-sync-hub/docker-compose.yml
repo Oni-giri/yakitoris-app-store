@@ -1,4 +1,4 @@
-# Anki Sync Hub 0.1.10 (web, sync, mcp), adapted for umbrelOS 2.0+:
+# Anki Sync Hub 0.1.12 (web, sync, mcp), adapted for umbrelOS 2.0+:
 #   1. All sibling service URLs use full Umbrel container names
 #      (`yakitori-anki-sync-hub_<service>_1`) instead of bare service names on
 #      umbrel_main_network.
@@ -8,7 +8,7 @@
 #   4. All durable state lives under `${APP_DATA_DIR}/data` with
 #      `storage: {dataRoot: data}` declared in `umbrel-app.yml`.
 #
-# Umbrel login bypass audit (PROXY_AUTH_WHITELIST), checked against v0.1.10:
+# Umbrel login bypass audit (PROXY_AUTH_WHITELIST), checked against v0.1.12:
 #   - `/api/v1` and `/api/v1/*`: called by scripts/apps; every route (including
 #     `/api/v1/openapi.json`) is wrapped by BearerTokenMiddleware requiring a
 #     non-revoked per-account access token (`ash_*`) for an enabled sync user.
@@ -29,7 +29,7 @@ services:
       PROXY_AUTH_WHITELIST: "/api/v1,/api/v1/*,/sync,/sync/*,/msync,/msync/*,/mcp,/mcp/*"
 
   web:
-    image: ghcr.io/oni-giri/anki-sync-hub:0.1.10@sha256:c4ccbbba8a183b3feb843e04537df993ba93cb0a5034f3c5ed0983a9df2b74b1
+    image: ghcr.io/oni-giri/anki-sync-hub:0.1.12@sha256:fcd85811ac98761d4be86886b06bc5a39180d2f74e533daf190bc1a9cede3d41
     user: "1000:1000"
     command: web
     restart: on-failure
@@ -58,7 +58,7 @@ services:
       start_period: 30s
 
   sync:
-    image: ghcr.io/oni-giri/anki-sync-hub:0.1.10@sha256:c4ccbbba8a183b3feb843e04537df993ba93cb0a5034f3c5ed0983a9df2b74b1
+    image: ghcr.io/oni-giri/anki-sync-hub:0.1.12@sha256:fcd85811ac98761d4be86886b06bc5a39180d2f74e533daf190bc1a9cede3d41
     user: "1000:1000"
     command: sync-supervisor
     restart: on-failure
@@ -77,7 +77,7 @@ services:
       start_period: 30s
 
   mcp:
-    image: ghcr.io/oni-giri/anki-sync-hub:0.1.10@sha256:c4ccbbba8a183b3feb843e04537df993ba93cb0a5034f3c5ed0983a9df2b74b1
+    image: ghcr.io/oni-giri/anki-sync-hub:0.1.12@sha256:fcd85811ac98761d4be86886b06bc5a39180d2f74e533daf190bc1a9cede3d41
     user: "1000:1000"
     command: mcp
     restart: on-failure

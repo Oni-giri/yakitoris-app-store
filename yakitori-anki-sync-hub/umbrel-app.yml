@@ -4,9 +4,9 @@ storage:
   dataRoot: data
 category: automation
 name: Anki Sync Hub
-version: "0.1.10"
+version: "0.1.12"
 tagline: Private Anki sync and AI deck automation
-icon: https://raw.githubusercontent.com/Oni-giri/anki-sync-hub/v0.1.10/assets/icon.svg
+icon: https://raw.githubusercontent.com/Oni-giri/anki-sync-hub/v0.1.12/assets/icon.svg
 description: >-
   Run a private Anki sync service on your Umbrel, manage sync accounts from a
   browser, call a scoped REST API from scripts, and connect AI tools through a
@@ -51,15 +51,20 @@ description: >-
   Anki is a registered trademark of Ankitects Pty Ltd. This project is not
   affiliated with or endorsed by Ankitects.
 releaseNotes: >-
-  Updates Anki Sync Hub to 0.1.10 with security, reliability, and packaging
-  fixes: narrows Umbrel login bypasses so admin API routes stay behind Umbrel
-  login, fixes internal service networking to use full container hostnames,
-  adds healthchecks and health-gated startup across all services, enables
-  umbrelOS 2.0 external data-root support (`storage.dataRoot`), fixes `/api/v1`
-  root proxying, backfills missing sync host keys for accounts created on older
-  versions, and hardens automation sync recovery and input validation. See what
-  changed upstream:
-  https://github.com/Oni-giri/anki-sync-hub/compare/v0.1.9...v0.1.10
+  Updates Anki Sync Hub to 0.1.12, which adds media uploads. Send images, audio,
+  and video of up to 50 MB with `POST /api/v1/media`, or up to 10 MB with the
+  `upload_media` MCP tool, then place the returned text in a note to show or
+  play the file. Existing access tokens with write permission work as they are.
+
+
+  Also fixes large media downloads that were cut off when Anki clients synced
+  through the app, which could show up as a sync error on your devices.
+
+
+  Good to know: the first upload for an account copies all of its existing
+  media into the app's automation folder, so it can take a while and needs that
+  much extra storage. See what changed upstream:
+  https://github.com/Oni-giri/anki-sync-hub/compare/v0.1.10...v0.1.12
 developer: Oni-giri
 website: https://github.com/Oni-giri/anki-sync-hub
 dependencies: []
