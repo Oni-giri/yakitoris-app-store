@@ -4,9 +4,9 @@ storage:
   dataRoot: data
 category: automation
 name: Anki Sync Hub
-version: "0.1.12"
+version: "0.1.13"
 tagline: Private Anki sync and AI deck automation
-icon: https://raw.githubusercontent.com/Oni-giri/anki-sync-hub/v0.1.12/assets/icon.svg
+icon: https://raw.githubusercontent.com/Oni-giri/anki-sync-hub/v0.1.13/assets/icon.svg
 description: >-
   Run a private Anki sync service on your Umbrel, manage sync accounts from a
   browser, call a scoped REST API from scripts, and connect AI tools through a
@@ -51,20 +51,25 @@ description: >-
   Anki is a registered trademark of Ankitects Pty Ltd. This project is not
   affiliated with or endorsed by Ankitects.
 releaseNotes: >-
-  Updates Anki Sync Hub to 0.1.12, which adds media uploads. Send images, audio,
-  and video of up to 50 MB with `POST /api/v1/media`, or up to 10 MB with the
-  `upload_media` MCP tool, then place the returned text in a note to show or
-  play the file. Existing access tokens with write permission work as they are.
+  Updates Anki Sync Hub to 0.1.13, which adds deck, note, and card management to
+  the REST API and MCP tools: rename, move, and delete decks; edit and delete
+  notes; and search, move, suspend, flag, and delete cards.
 
 
-  Also fixes large media downloads that were cut off when Anki clients synced
-  through the app, which could show up as a sync error on your devices.
+  Deleting needs a new access token created with "Allow deletions". Tokens you
+  already have keep working, but can't delete anything. Deletions reach all your
+  devices and the app can't undo them, so keep an Anki backup, and sync your
+  devices before changing existing cards.
 
 
-  Good to know: the first upload for an account copies all of its existing
-  media into the app's automation folder, so it can take a while and needs that
-  much extra storage. See what changed upstream:
-  https://github.com/Oni-giri/anki-sync-hub/compare/v0.1.10...v0.1.12
+  Also fixes API changes that were reported as saved but reached your devices
+  only later, failed changes that were applied by a later request, and API errors
+  after another client replaced the collection on the server.
+
+
+  Good to know: the first API request after this update downloads the collection
+  again and can take longer. See what changed upstream:
+  https://github.com/Oni-giri/anki-sync-hub/compare/v0.1.12...v0.1.13
 developer: Oni-giri
 website: https://github.com/Oni-giri/anki-sync-hub
 dependencies: []
