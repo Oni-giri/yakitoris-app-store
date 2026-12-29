@@ -1,4 +1,4 @@
-# mcpspan 0.16.0 (TimescaleDB, Core API, and Next.js dashboard), adapted for
+# mcpspan 0.17.0 (TimescaleDB, Core API, and Next.js dashboard), adapted for
 # umbrelOS 2.0+:
 #   1. One port instead of upstream's two. nginx serves the dashboard and the
 #      Core API's public routes from the same origin, so the dashboard, SDK
@@ -278,7 +278,7 @@ services:
   # rather than be retried in a loop, which would also leave api waiting on
   # service_completed_successfully.
   migrate:
-    image: ghcr.io/mcpspan/core-api:0.16.0@sha256:10aafb6a8cd7188d90d743000f5740e299c9d5a281e524a075d83c6c90c156c8
+    image: ghcr.io/mcpspan/core-api:0.17.0@sha256:d68ae625f593b103b201abb3e21bfb85b98acb9e4cbbb50759a670e4702eca74
     restart: "no"
     depends_on:
       db:
@@ -288,7 +288,7 @@ services:
     command: ["./node_modules/.bin/node-pg-migrate", "up"]
 
   api:
-    image: ghcr.io/mcpspan/core-api:0.16.0@sha256:10aafb6a8cd7188d90d743000f5740e299c9d5a281e524a075d83c6c90c156c8
+    image: ghcr.io/mcpspan/core-api:0.17.0@sha256:d68ae625f593b103b201abb3e21bfb85b98acb9e4cbbb50759a670e4702eca74
     restart: on-failure
     init: true
     stop_grace_period: 30s
@@ -317,7 +317,7 @@ services:
       start_period: 20s
 
   dashboard:
-    image: ghcr.io/mcpspan/core-dashboard:0.16.0@sha256:4c1d5e8b88f01f57750224b2db8626932acbecee1f66775cb771f45001db5cc0
+    image: ghcr.io/mcpspan/core-dashboard:0.17.0@sha256:07d8ec16a30bb6d4339580ff60bcb73f85f17a5711af641c71e537a326cfaeca
     restart: on-failure
     init: true
     stop_grace_period: 15s
