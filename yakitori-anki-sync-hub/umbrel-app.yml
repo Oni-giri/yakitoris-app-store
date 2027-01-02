@@ -4,9 +4,9 @@ storage:
   dataRoot: data
 category: automation
 name: Anki Sync Hub
-version: "0.1.13"
+version: "0.1.14"
 tagline: Private Anki sync and AI deck automation
-icon: https://raw.githubusercontent.com/Oni-giri/anki-sync-hub/v0.1.13/assets/icon.svg
+icon: https://raw.githubusercontent.com/Oni-giri/anki-sync-hub/v0.1.14/assets/icon.svg
 description: >-
   Run a private Anki sync service on your Umbrel, manage sync accounts from a
   browser, call a scoped REST API from scripts, and connect AI tools through a
@@ -28,7 +28,7 @@ description: >-
 
 
   Create a scoped per-account access token (`ash_*`) in the browser UI and open
-  the Connection guide for your Streamable HTTP MCP endpoint (`/mcp`) and REST
+  "Connect a client" for your Streamable HTTP MCP endpoint (`/mcp`) and REST
   API base URL (`/api/v1`). Only clients that can reach your Umbrel over your
   local network or a private Tailscale network can connect.
 
@@ -51,25 +51,23 @@ description: >-
   Anki is a registered trademark of Ankitects Pty Ltd. This project is not
   affiliated with or endorsed by Ankitects.
 releaseNotes: >-
-  Updates Anki Sync Hub to 0.1.13, which adds deck, note, and card management to
-  the REST API and MCP tools: rename, move, and delete decks; edit and delete
-  notes; and search, move, suspend, flag, and delete cards.
+  Updates Anki Sync Hub to 0.1.14, which has a new look for the whole app, in
+  light and dark, that also works properly on phones.
 
 
-  Deleting needs a new access token created with "Allow deletions". Tokens you
-  already have keep working, but can't delete anything. Deletions reach all your
-  devices and the app can't undo them, so keep an Anki backup, and sync your
-  devices before changing existing cards.
+  Fixes the Copy buttons in the connection guide, which said "copied" but left
+  the clipboard unchanged on plain HTTP. The sync status now updates by itself,
+  messages appear where you are looking, and an expired session takes you to the
+  sign-in page instead of showing an error.
 
 
-  Also fixes API changes that were reported as saved but reached your devices
-  only later, failed changes that were applied by a later request, and API errors
-  after another client replaced the collection on the server.
+  Adding an account and creating a token now open in a dialog, each account has
+  a sync switch, and revoking a token asks for confirmation.
 
 
-  Good to know: the first API request after this update downloads the collection
-  again and can take longer. See what changed upstream:
-  https://github.com/Oni-giri/anki-sync-hub/compare/v0.1.12...v0.1.13
+  Good to know: your accounts, tokens, and collections stay as they are. If the
+  old design still shows after the update, reload the page. See what changed
+  upstream: https://github.com/Oni-giri/anki-sync-hub/compare/v0.1.13...v0.1.14
 developer: Oni-giri
 website: https://github.com/Oni-giri/anki-sync-hub
 dependencies: []
